@@ -328,7 +328,8 @@ a previously paired device (forget it in iOS Settings › Bluetooth).
 ### 4.9 Settings (screens `settings`)
 
 Grouped list. Editing host/room/port/TLS reruns the onboarding step-2 check inline before saving.
-Sound: 播放语音回复 (default off; with ambient mode off, the `/live` `audio` switch, §7.1), 保持屏幕常亮 (default off: while
+Sound: 播放语音回复 (default off; with ambient mode off, the `/live` `audio` switch, §7.1: the phone plays what the channel
+speaks; a reply the channel only shows is read aloud on demand with 朗读), 保持屏幕常亮 (default off: while
 the app is in front the screen does not lock, so the phone can stand out as a speaker), 连着
 AirPods 时用 手机麦克风 (default) / AirPods 麦克风 (§4.6.1).
 Location: 让多多知道我到了哪 (default off). Turning it on asks for When In Use, then Always; without
