@@ -26,6 +26,8 @@ import Foundation
 ///   client's cursor, so only live answers are remembered until their row arrives. This relies on
 ///   the channel broadcasting `answer_final` before it persists the answer's row; a row first
 ///   would deliver the answer twice.
+/// - Folded rows (`ImlogEntry.isReply` false) are never replies: they come with no
+///   `answer_final`, so they neither close a live answer nor are delivered, and never end a wait.
 /// - Reply ids come from a counter that only grows (persisted in `Memory`), so each answer has
 ///   its own id and the device can keep several in order. Partials and the final of one speech
 ///   share an id.
@@ -218,11 +220,11 @@ public struct ReplyTracker {
     }
 
     /// Feeds room-log rows above the client's cursor, oldest first: one live `row`, the replay
-    /// before `ready`, or a `GET /api/imlog?since=` batch. Same test as `ImlogEntry.isAnswer`;
+    /// before `ready`, or a `GET /api/imlog?since=` batch. Only replies count (`ImlogEntry.isReply`);
     /// a row of files has no text for the Passport and never counts.
     public mutating func rows(_ entries: [ImlogEntry]) -> [PhoneMessage] {
         var fresh: [ImlogEntry] = []
-        for e in entries where e.isAnswer && !e.shownText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        for e in entries where e.isReply && !e.shownText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let fp = Self.fingerprint(e.shownText)
             if let i = memory.delivered.firstIndex(where: { $0.text == fp && Self.sameMessages($0.messages, e.message_ids) }) {
                 memory.delivered.remove(at: i)

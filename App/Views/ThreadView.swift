@@ -136,6 +136,8 @@ struct RowView: View {
         case .duoduo(let d):
             DuoduoBubble(rowID: row.id, text: d.text, at: d.at, spoken: d.spoken, showTime: d.showTime, trace: d.trace,
                          attachments: d.attachments)
+        case .folded(let f):
+            FoldedNote(folded: f)
         case .heard(let h):
             HeardFold(heard: h)
         case .pending(let p):
@@ -313,6 +315,48 @@ struct DuoduoBubble: View {
         // The step toggle and files stay their own elements so VoiceOver can open them.
         .accessibilityElement(children: attachments.isEmpty && trace.steps.isEmpty ? .combine : .contain)
         .accessibilityLabel(String(localized: "多多\(at.map { String(localized: "，") + hm($0) } ?? "")\(attachments.isEmpty ? "" : String(localized: "，发来 \(attachments.count) 个附件"))：\(text)"))
+    }
+}
+
+/// Text DuoDuo wrote and did not say: one muted line, like the steps line; the chevron opens the
+/// text. It is not a reply, so it never looks like a bubble.
+struct FoldedNote: View {
+    let folded: ThreadRow.Folded
+    @State private var open = false
+    @Environment(\.revealRow) private var reveal
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button(action: toggle) {
+                HStack(spacing: 5) {
+                    Text(String(localized: "没说出口的话"))
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .font(.caption)
+                .foregroundStyle(Palette.tertiary)
+                .padding(.horizontal, 6)
+                .frame(minHeight: 30)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(open ? String(localized: "收起") : String(localized: "展开"))
+            if open {
+                MarkdownView(folded.text, color: Palette.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.theirsFill.opacity(0.6)))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, 56)
+    }
+
+    private func toggle() {
+        open.toggle()
+        if open { reveal?(folded.id) }
     }
 }
 

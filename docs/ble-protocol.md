@@ -126,7 +126,8 @@ Upgrade signals. Each incompatible pairing names the side that must upgrade:
 - `answer_final {message_ids, text, speech_id}` and its answer row (with the same `message_ids`;
   a cut answer's row has `full_text`). `duoduo_said` carries text deltas. The channel broadcasts
   `answer_final` before it persists the answer's row; the app's dedupe of live answers against
-  their rows relies on that order.
+  their rows relies on that order. A `folded` answer row has no `answer_final` and is never a
+  reply: it is not sent to the device and does not end a wait.
 
 Without a socket (Background App Refresh, a BLE wake) the app reads `GET /api/imlog?since=<seq>`:
 `{entries, seq}`, the same rows. Correlation and the reply wait are in sections 8 and 9.

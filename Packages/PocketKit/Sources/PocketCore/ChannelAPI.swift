@@ -39,6 +39,9 @@ public struct ImlogEntry: Codable, Equatable, Hashable, Sendable {
     public var attachments: [ChannelAttachment]?
     public var truncated: Bool?
     public var unspoken: Bool?
+    /// Unspoken answer rows: text DuoDuo wrote and did not say, in a turn whose record answers
+    /// room speech or a playback report. Shown folded, never as a reply.
+    public var folded: Bool?
     public var voice_source: String?
     /// Answer rows: the messages the answer's turn covered.
     public var message_ids: [String]?
@@ -47,8 +50,8 @@ public struct ImlogEntry: Codable, Equatable, Hashable, Sendable {
 
     public init(seq: Int? = nil, at: String, speaker: String? = nil, kind: String? = nil, text: String,
                 utt_id: String? = nil, attachments: [ChannelAttachment]? = nil, truncated: Bool? = nil,
-                unspoken: Bool? = nil, voice_source: String? = nil, message_ids: [String]? = nil,
-                full_text: String? = nil) {
+                unspoken: Bool? = nil, folded: Bool? = nil, voice_source: String? = nil,
+                message_ids: [String]? = nil, full_text: String? = nil) {
         self.seq = seq
         self.at = at
         self.speaker = speaker
@@ -58,6 +61,7 @@ public struct ImlogEntry: Codable, Equatable, Hashable, Sendable {
         self.attachments = attachments
         self.truncated = truncated
         self.unspoken = unspoken
+        self.folded = folded
         self.voice_source = voice_source
         self.message_ids = message_ids
         self.full_text = full_text
@@ -75,6 +79,10 @@ public struct ImlogEntry: Codable, Equatable, Hashable, Sendable {
     public var isReaction: Bool { kind == "reaction" }
     /// 多多's answer. Mirrors the web UI's test (`kind === "answer" || speaker === "多多"`).
     public var isAnswer: Bool { !isReaction && (kind == "answer" || speaker == Self.duoduoLabel) }
+    /// An answer that counts as a reply: it may alert, notify, go to the Passport and end a wait.
+    /// A folded row is shown but is none of these; the channel sends it no `answer_final` and no
+    /// push.
+    public var isReply: Bool { isAnswer && folded != true }
     /// Overheard room speech (ambient mode).
     public var isHeard: Bool { !isTyped && !isAnswer && !isReaction }
 

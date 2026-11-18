@@ -128,6 +128,7 @@ appeared there.
 | `kind: "typed"`, `voice_source: "phone"` | my voice bubble: head "语音 · 0:06", the text the brain received |
 | `kind: "typed"`, `voice_source: "passport"` | my voice bubble with Passport glyph |
 | `kind: "answer"` / speaker `多多` | 多多's bubble; spoken rows get "已播报", `truncated` shows `full_text` (the whole answer) with "只播了一部分", `unspoken` gets nothing |
+| answer row with `folded` | one muted line 「没说出口的话」 with a chevron that opens the text; not a reply: no Passport REPLY, no notification, never ends a wait |
 | speaker `多多`, empty `text`, `attachments` | files 多多 sent (outbox `payload.attachments`, filed by the channel): images inline, files as cards, no spoken meta; never a Passport reply |
 | `kind: "reaction"` | not shown in the thread (fillers like 「我看看」) |
 | `kind: "human"` (ambient room speech) | compact "heard" row: speaker chip `V1` + text, not a bubble; runs of more than 3 fold into "房间里还说了 N 句" (Q6) |

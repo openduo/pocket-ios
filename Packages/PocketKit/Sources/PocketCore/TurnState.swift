@@ -259,20 +259,22 @@ public struct TurnState: Equatable, Sendable {
     }
 
     /// Ends the working bubble when an answer row naming its messages is in the room log. The
-    /// live `answer_final` can be missed: it may arrive while the socket is down.
+    /// live `answer_final` can be missed: it may arrive while the socket is down. A folded row is
+    /// not an answer to a waiting message.
     @discardableResult
     public mutating func endIfAnswered(in entries: [ImlogEntry]) -> Bool {
         guard let w = working, !w.messages.isEmpty,
-              entries.contains(where: { $0.isAnswer && Self.names(w, $0.message_ids ?? []) }) else { return false }
+              entries.contains(where: { $0.isReply && Self.names(w, $0.message_ids ?? []) }) else { return false }
         working = nil
         return true
     }
 
-    /// Drops provisional answers whose log row has arrived (same text).
+    /// Drops provisional answers whose log row has arrived (same text). A folded row has no
+    /// provisional and settles none.
     @discardableResult
     public mutating func settle(with entries: [ImlogEntry]) -> Bool {
         guard !provisional.isEmpty else { return false }
-        let answers = Set(entries.filter(\.isAnswer).map { $0.shownText.trimmingCharacters(in: .whitespacesAndNewlines) })
+        let answers = Set(entries.filter(\.isReply).map { $0.shownText.trimmingCharacters(in: .whitespacesAndNewlines) })
         let before = provisional.count
         provisional.removeAll { p in
             let key = p.text.trimmingCharacters(in: .whitespacesAndNewlines)

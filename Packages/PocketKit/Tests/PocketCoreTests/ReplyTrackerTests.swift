@@ -342,4 +342,61 @@ final class ReplyTrackerTests: XCTestCase {
         XCTAssertEqual(t.handle(frame: ["type": "turn", "phase": "thinking", "message_ids": []]),
                        [.work(phase: .thinking, label: "")])
     }
+
+    // MARK: folded rows
+
+    private func folded(_ text: String, ids: [String] = []) -> ImlogEntry {
+        ImlogEntry(at: "2030-01-01T09:00:00Z", speaker: "多多", kind: "answer", text: text, unspoken: true,
+                   folded: true, message_ids: ids)
+    }
+
+    /// A folded row has no `answer_final`; seen only as a row it must not reach the device or the
+    /// relaunch memory. An ordinary row still does.
+    func testFoldedRowIsNeverDelivered() {
+        var t = ReplyTracker()
+        XCTAssertEqual(t.rows([folded("不是对我说的")]), [])
+        XCTAssertNil(t.lastAnswer)
+        XCTAssertNil(t.answerForNewLink)
+        let out = t.rows([answer("八点出发", ids: ["m1"]), folded("不插话")])
+        guard case .reply(let id, true, "八点出发") = out.first else { return XCTFail("\(out)") }
+        XCTAssertEqual(out, [.reply(replyID: id, final: true, text: "八点出发"), .replyDone(replyID: id)])
+    }
+
+    /// A waited message is not answered by a folded row naming it.
+    func testFoldedRowDoesNotEndAWait() {
+        var t = ReplyTracker()
+        t.expect(messageID: "m1")
+        XCTAssertEqual(t.rows([folded("没说", ids: ["m1"])]), [])
+        XCTAssertTrue(t.awaiting)
+        // A wait adopted after a relaunch takes the next answer; still not a folded row.
+        var adopted = ReplyTracker()
+        adopted.expect(messageID: nil)
+        XCTAssertEqual(adopted.rows([folded("没说")]), [])
+        XCTAssertTrue(adopted.awaiting)
+    }
+
+    /// A folded row with the live reply's words must not close it: the reply's own row would
+    /// then be delivered a second time.
+    func testFoldedRowWithTheSameWordsDoesNotCloseTheLiveAnswer() {
+        var t = ReplyTracker()
+        XCTAssertEqual(t.handle(frame: final("好的", ids: [], speech: "c-r.1")).count, 2)
+        XCTAssertEqual(t.rows([folded("好的")]), [])
+        XCTAssertEqual(t.memory.delivered.count, 1)
+        XCTAssertEqual(t.rows([answer("好的")]), [])
+        XCTAssertTrue(t.memory.delivered.isEmpty)
+    }
+
+    /// A spoken reply arrives as its whole `answer_final`, then its row: one final REPLY, which
+    /// ends the wait, and the row matches it once.
+    func testAnswerFinalThenItsRowIsOneReply() {
+        var t = ReplyTracker()
+        t.expect(messageID: "m1")
+        let out = t.handle(frame: final("八点出发。", ids: ["m1"], speech: "c-m1.1"))
+        guard case .reply(let id, true, "八点出发。") = out.first else { return XCTFail("\(out)") }
+        XCTAssertEqual(out.last, .replyDone(replyID: id))
+        XCTAssertFalse(t.awaiting)
+        XCTAssertEqual(t.pressReplyID, id)
+        XCTAssertEqual(t.rows([answer("八点出发。", ids: ["m1"])]), [])
+        XCTAssertTrue(t.memory.delivered.isEmpty)
+    }
 }

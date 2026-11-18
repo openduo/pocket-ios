@@ -8,6 +8,8 @@ public enum ThreadRow: Identifiable, Equatable, Sendable {
     case separator(id: String, label: String)
     case mine(Mine)
     case duoduo(Duoduo)
+    /// Text DuoDuo wrote and did not say (a `folded` row): one collapsed line, opened on demand.
+    case folded(Folded)
     case heard(Heard)
     case pending(OutboxItem)
     case working(TurnState.Working)
@@ -41,6 +43,12 @@ public enum ThreadRow: Identifiable, Equatable, Sendable {
         public var attachments: [ChannelAttachment] = []
     }
 
+    public struct Folded: Equatable, Sendable {
+        public var id: String
+        public var text: String
+        public var at: Date?
+    }
+
     public struct Heard: Equatable, Sendable {
         public struct Line: Equatable, Sendable {
             public var speaker: String?
@@ -58,6 +66,7 @@ public enum ThreadRow: Identifiable, Equatable, Sendable {
         case .separator(let id, _): id
         case .mine(let m): m.id
         case .duoduo(let d): d.id
+        case .folded(let f): f.id
         case .heard(let h): h.id
         case .pending(let p): "pending:" + p.id.uuidString
         case .working: "working"
@@ -125,8 +134,8 @@ public struct ThreadBuilder {
         for n in input.notes { items.append(.note(n.at, n.text)) }
         // A live answer sits where it arrived, as the log will put its row: rows logged after it
         // (a later question) come below it, live and after a catch-up alike. One whose text is
-        // already logged is settled; it is not shown twice.
-        let loggedAnswers = Set(input.entries.filter(\.isAnswer).map { $0.shownText.trimmingCharacters(in: .whitespacesAndNewlines) })
+        // already logged as a reply is settled; it is not shown twice.
+        let loggedAnswers = Set(input.entries.filter(\.isReply).map { $0.shownText.trimmingCharacters(in: .whitespacesAndNewlines) })
         for p in input.turn.provisional where !loggedAnswers.contains(p.text.trimmingCharacters(in: .whitespacesAndNewlines)) {
             items.append(.provisional(p))
         }
@@ -202,6 +211,8 @@ public struct ThreadBuilder {
                                             durationMs: e.utt_id.flatMap { input.durations[$0] },
                                             attachments: e.attachments ?? [], delivery: delivery)))
                     lastMineIndex = rows.count - 1
+                } else if e.folded == true {
+                    rows.append(.folded(.init(id: "fold:\(e.key)", text: e.shownText, at: at)))
                 } else {
                     let files = e.attachments ?? []
                     let filesOnly = !files.isEmpty && e.shownText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
