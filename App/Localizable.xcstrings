@@ -1159,16 +1159,6 @@
         }
       }
     },
-    "多多正在回复：%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DuoDuo is replying: %@"
-          }
-        }
-      }
-    },
     "多多那边已经没有这个会话了": {
       "localizations": {
         "en": {
@@ -2131,16 +2121,6 @@
         }
       }
     },
-    "正在回复": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replying"
-          }
-        }
-      }
-    },
     "正在寻找": {
       "localizations": {
         "en": {
@@ -2197,16 +2177,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opening the mic…"
-          }
-        }
-      }
-    },
-    "正在生成…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Writing…"
           }
         }
       }

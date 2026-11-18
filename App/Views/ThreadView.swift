@@ -546,29 +546,24 @@ struct WorkingBubble: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if working.phase == .streaming {
-                MarkdownView(working.text)
-                Text(String(localized: "正在生成…")).font(.caption2).foregroundStyle(Palette.brand)
-            } else {
-                HStack(spacing: 6) {
-                    ThinkingDots(animate: !reduceMotion)
-                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.brand)
-                    if working.foldedSteps > 0 {
-                        Spacer(minLength: 8)
-                        Text(String(localized: "+\(working.foldedSteps) 步"))
-                            .font(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.tertiary)
-                    }
+            HStack(spacing: 6) {
+                ThinkingDots(animate: !reduceMotion)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.brand)
+                if working.foldedSteps > 0 {
+                    Spacer(minLength: 8)
+                    Text(String(localized: "+\(working.foldedSteps) 步"))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.tertiary)
                 }
-                if let s = working.steps.last {
-                    StepLine(step: s, current: true)
-                }
+            }
+            if let s = working.steps.last {
+                StepLine(step: s, current: true)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .frame(maxWidth: working.steps.isEmpty || working.phase == .streaming ? nil : .infinity, alignment: .leading)
+        .frame(maxWidth: working.steps.isEmpty ? nil : .infinity, alignment: .leading)
         .background(BubbleShape(mine: false, tail: true).fill(Palette.theirsFill))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.trailing, 56)
@@ -577,7 +572,6 @@ struct WorkingBubble: View {
     }
 
     private var accessibilityText: String {
-        if working.phase == .streaming { return String(localized: "多多正在回复：\(working.text)") }
         guard let s = working.steps.last else { return String(localized: "多多\(title)") }
         return String(localized: "多多\(title)，第 \(working.steps.count) 步：\(s.line)")
     }
@@ -587,7 +581,6 @@ struct WorkingBubble: View {
         case .received: String(localized: "收到了")
         case .thinking: String(localized: "在想")
         case .tool: String(localized: "在查")
-        case .streaming: ""
         }
     }
 }

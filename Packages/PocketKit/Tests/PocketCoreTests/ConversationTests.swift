@@ -190,11 +190,9 @@ final class TurnStateTests: XCTestCase {
                                           .init(name: "reminder", summary: "提醒", done: false, hasInput: true)])
         XCTAssertEqual(t.working?.toolLabel, "reminder 提醒")
         XCTAssertEqual(t.working?.foldedSteps, 1)
-        t.handle(frame: ["type": "duoduo_said", "speech_id": "c-m1", "text": "好，"])
-        t.handle(frame: ["type": "duoduo_said", "speech_id": "c-m1", "text": "明天"])
-        t.handle(frame: ["type": "duoduo_said", "speech_id": "s1", "kind": "reaction", "text": "我看看"])
-        XCTAssertEqual(t.working?.text, "好，明天")
-        XCTAssertEqual(t.working?.phase, .streaming)
+        // A speech text frame from an older channel changes nothing.
+        XCTAssertFalse(t.handle(frame: ["type": "duoduo_said", "speech_id": "c-m1", "text": "好，"]))
+        XCTAssertEqual(t.working?.phase, .tool)
         t.handle(frame: ["type": "answer_final", "message_ids": ["m1"], "speech_id": "c-m1", "text": "好，明天三点。"])
         XCTAssertNil(t.working)
         XCTAssertEqual(t.provisional.map(\.text), ["好，明天三点。"])
@@ -221,29 +219,37 @@ final class TurnStateTests: XCTestCase {
         XCTAssertTrue(t.handle(frame: ["type": "turn", "message_ids": [], "phase": "idle"]))
     }
 
-    /// A turn of room speech still speaking its logged answer is not shown a second time.
-    func testLoggedAnswerHidesTheStreamingBubbleOfRoomSpeech() {
+    /// A turn of room speech ends on its `answer_final`; the answer is shown once, live, then as
+    /// its row.
+    func testRoomSpeechAnswerEndsTheBubbleAndIsShownOnce() {
         var t = TurnState()
         t.handle(frame: ["type": "turn", "phase": "thinking"])
-        t.handle(frame: ["type": "duoduo_said", "speech_id": "s1", "text": "好，我看看。"])
-        XCTAssertEqual(t.working?.text, "好，我看看。")
+        t.handle(frame: ["type": "answer_final", "message_ids": [], "speech_id": "c-r1", "text": "好，我看看。"],
+                 now: ThreadBuilder.parse("2026-10-26T09:01:58.000Z")!)
+        XCTAssertNil(t.working)
         func build(_ e: [ImlogEntry]) -> [ThreadRow] {
             ThreadBuilder().build(.init(entries: e, outbox: [], turn: t, durations: [:], undelivered: [], notes: []))
         }
-        let isWorking: (ThreadRow) -> Bool = { if case .working = $0 { true } else { false } }
-        XCTAssertTrue(build([]).contains(where: isWorking))
+        func shown(_ rows: [ThreadRow]) -> [String] {
+            rows.compactMap {
+                if case .duoduo(let d) = $0 { return d.text }
+                if case .provisional(let p, _) = $0 { return p.text }
+                if case .working = $0 { return "working" }
+                return nil
+            }
+        }
+        XCTAssertEqual(shown(build([])), ["好，我看看。"])
         let answer = ImlogEntry(at: "2026-10-26T09:02:00.000Z", speaker: "多多", kind: "answer", text: "好，我看看。")
-        XCTAssertFalse(build([answer]).contains(where: isWorking))
+        XCTAssertTrue(t.settle(with: [answer]))
+        XCTAssertEqual(shown(build([answer])), ["好，我看看。"])
     }
 
     /// An answer to other inputs does not end the bubble; it stays a provisional answer.
     func testAnswerToOtherInputsKeepsTheBubble() {
         var t = TurnState()
         t.expect(messageID: "m2")
-        t.handle(frame: ["type": "duoduo_said", "speech_id": "c-x", "text": "房间"])
         t.handle(frame: ["type": "answer_final", "message_ids": [], "speech_id": "c-x", "text": "房间里的回答"])
         XCTAssertEqual(t.working?.messages, ["m2"])
-        XCTAssertEqual(t.working?.text, "")
         XCTAssertEqual(t.provisional.map(\.text), ["房间里的回答"])
     }
 

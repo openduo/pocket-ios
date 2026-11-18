@@ -27,7 +27,6 @@ extension AppModel {
                 switch w.phase {
                 case .thinking, .received: return String(localized: "在想")
                 case .tool: return String(localized: "在查")
-                case .streaming: return String(localized: "正在说")
                 }
             }
             return a.pressMuted ? String(localized: "按键说话中") : String(localized: "在听")
@@ -60,7 +59,6 @@ extension AppModel {
     }
 
     var ambientCaption: String? {
-        if let w = chat.working, w.phase == .streaming, !w.text.isEmpty { return w.text }
         guard ambient.speaking, !ambient.speakingFiller else { return nil }
         for r in chat.rows.reversed() {
             if case .provisional(let p, _) = r { return p.text }

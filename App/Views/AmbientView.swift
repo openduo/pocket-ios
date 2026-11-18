@@ -218,7 +218,7 @@ struct AmbientPill: View {
         case .starting: return String(localized: "正在打开…")
         default:
             if a.speaking { return String(localized: "正在说") }
-            if let w = model.chat.working { return w.phase == .tool ? String(localized: "在查") : (w.phase == .streaming ? String(localized: "正在回复") : String(localized: "在想")) }
+            if let w = model.chat.working { return w.phase == .tool ? String(localized: "在查") : String(localized: "在想") }
             return a.silent ? String(localized: "在听 · 静音") : String(localized: "在听")
         }
     }

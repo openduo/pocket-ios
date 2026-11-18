@@ -11,8 +11,8 @@ public enum MarkMood: Equatable, Sendable {
     case hearing
     /// Received, thinking, or running a tool.
     case thinking
-    /// Answering: `aloud` when the answer is playing, else the text is streaming.
-    case speaking(aloud: Bool)
+    /// An answer is playing.
+    case speaking
     /// Offline, not set up, deaf, paused or failed.
     case unavailable
 

@@ -350,7 +350,6 @@ func answer(id, text string) {
 		log.Printf("turn idle without answer %s", id)
 		return
 	}
-	broadcast(map[string]any{"type": "duoduo_said", "speech_id": speech, "text": string([]rune(text)[:len([]rune(text))/2]), "kind": "answer"})
 	time.Sleep(*delay / 2)
 	broadcast(map[string]any{"type": "answer_final", "speech_id": speech, "message_ids": ids, "text": text})
 	spoke := speak(speech)

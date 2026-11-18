@@ -43,7 +43,7 @@ struct LogoMark: View {
     private func source() -> Float {
         switch mood {
         case .listening, .hearing: meterLevel()
-        case .speaking(aloud: true): playbackLevel()
+        case .speaking: playbackLevel()
         default: 0
         }
     }
@@ -125,8 +125,7 @@ struct LogoMark: View {
                     let wave = 0.5 + 0.5 * sin(t * 11 + Double(i) * 1.7)
                     let talk: Double = switch mood {
                     // The bars keep their shape and move with the voice.
-                    case .speaking(aloud: true): 70 * lv * (0.55 + 0.45 * wave)
-                    case .speaking(aloud: false): 46 * wave
+                    case .speaking: 70 * lv * (0.55 + 0.45 * wave)
                     default: 0
                     }
                     let think = mood == .thinking ? 14 * (0.5 + 0.5 * sin(t * 4 + Double(i) * 0.9)) : 0
@@ -151,8 +150,7 @@ struct LogoMark: View {
             case .listening: (teal, (0.35 + 0.65 * lv))
             case .hearing: (teal, (0.7 + 0.3 * lv))
             case .thinking: (violet, (0.6 + 0.25 * sin(t * 2)))
-            case .speaking(aloud: true): (pink, (0.45 + 0.55 * lv))
-            case .speaking(aloud: false): (pink, (0.65 + 0.15 * sin(t * 3)))
+            case .speaking: (pink, (0.45 + 0.55 * lv))
             }
         }
     }

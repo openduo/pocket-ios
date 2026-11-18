@@ -73,13 +73,7 @@ final class PassportLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
     @discardableResult
     func send(_ m: PhoneMessage, quiet: Bool = false) -> Bool {
         guard state == .ready else { return false }
-        // Replace semantics: a newer partial text for the same reply supersedes a queued one.
-        if case .reply(let id, false, _) = m,
-           let i = outbox.firstIndex(where: { if case .reply(id, false, _) = $0.message { true } else { false } }) {
-            outbox[i] = (m, quiet)
-        } else {
-            outbox.append((m, quiet))
-        }
+        outbox.append((m, quiet))
         flush()
         return true
     }

@@ -6,9 +6,6 @@ import Foundation
 /// Turns channel conversation frames into REPLY / REPLY_DONE for the Passport
 /// (docs/ble-protocol.md §3, §8, §9).
 ///
-/// - `duoduo_said` carries a text delta; the same `speech_id` is one utterance. The tracker folds
-///   deltas and emits the full text so far as a non-final REPLY (replace semantics: the device
-///   shows the latest full text for a reply id).
 /// - `answer_final` carries the whole answer and the messages its turn covered (`message_ids`): a
 ///   final REPLY, then REPLY_DONE.
 /// - Correlation is by `message_ids`. The device waits on its press's message; an answer whose
@@ -17,9 +14,7 @@ import Foundation
 /// - `turn` frames (ble-protocol §9) become WORK while a reply is expected: `received` naming the
 ///   waited message → 1; after it, `thinking` → 2, `tool` → 3. `idle` naming the waited message
 ///   means its turn ended without an answer: WORK 0, then REPLY_DONE 0, and the wait ends.
-/// - Partial text is not forwarded while a message waits: `duoduo_said` names no message, so a
-///   delta of another answer cannot be told apart.
-/// - Reactions (`kind: "reaction"`) are filler speech, not the answer; they are skipped.
+/// - Reaction rows (`kind: "reaction"`) are filler speech, not the answer; they are skipped.
 /// - Rows (`rows`): an answer row whose answer was already sent live closes that entry; an answer
 ///   row not seen live (its `answer_final` came while the socket was down) is delivered: the one
 ///   naming the waited message, else the newest of the batch. Rows arrive once, above the
@@ -29,8 +24,8 @@ import Foundation
 /// - Folded rows (`ImlogEntry.isReply` false) are never replies: they come with no
 ///   `answer_final`, so they neither close a live answer nor are delivered, and never end a wait.
 /// - Reply ids come from a counter that only grows (persisted in `Memory`), so each answer has
-///   its own id and the device can keep several in order. Partials and the final of one speech
-///   share an id.
+///   its own id and the device can keep several in order. The channel sends no partial text:
+///   every REPLY is final.
 public struct ReplyTracker {
     public struct Answer: Equatable, Codable {
         public var replyID: UInt32
@@ -81,18 +76,13 @@ public struct ReplyTracker {
         memory.linkedReplyID = max(memory.linkedReplyID ?? 0, replyID)
     }
 
-    private var foldID = ""
-    private var foldText = ""
-    private var foldReplyID: UInt32 = 0
-
     /// The messages the device waits on (oldest first), nil when it waits on nothing. An empty
     /// list waits without an id (adopted after a relaunch): the next answer is the reply.
     public private(set) var waiting: [String]?
     public var awaiting: Bool { waiting != nil }
     /// A waited message's turn was received; work frames are its turn's from now on.
     private var received = false
-    /// The reply id of the answer to a Passport press: the answer that ended a press wait, and
-    /// the partial texts sent while the wait has no message id (the next answer is the reply).
+    /// The reply id of the answer to a Passport press: the answer that ended a press wait.
     public private(set) var pressReplyID: UInt32?
 
     /// Whether a REPLY goes to the device quietly (ble-protocol §7 item 10). With the app in
@@ -156,32 +146,11 @@ public struct ReplyTracker {
     /// Feeds one `/live` frame (already JSON-decoded). Returns messages for the device.
     public mutating func handle(frame: [String: Any]) -> [PhoneMessage] {
         switch frame["type"] as? String {
-        case "duoduo_said":
-            if frame["kind"] as? String == "reaction" { return [] }
-            if let w = waiting, !w.isEmpty { return [] }
-            let id = frame["speech_id"] as? String ?? ""
-            let chunk = frame["text"] as? String ?? ""
-            if !id.isEmpty, id == foldID {
-                foldText += chunk
-            } else {
-                foldID = id
-                foldText = chunk
-                foldReplyID = 0
-            }
-            if foldText.isEmpty { return [] }
-            if foldReplyID == 0 { foldReplyID = nextReplyID() }
-            if waiting != nil { pressReplyID = foldReplyID }
-            return [.reply(replyID: foldReplyID, final: false, text: foldText)]
         case "answer_final":
             let text = frame["text"] as? String ?? ""
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return [] }
             let ids = LiveEvent.messageIDs(frame)
-            var id: UInt32 = 0
-            if let speech = frame["speech_id"] as? String, speech == foldID {
-                id = foldReplyID
-                foldID = ""; foldText = ""; foldReplyID = 0
-            }
-            if id == PocketConstants.noReplyID { id = nextReplyID() }
+            let id = nextReplyID()
             memory.delivered.append(Delivered(text: Self.fingerprint(text), messages: ids, replyID: id))
             return accept(text: text, at: nil, replyID: id, messages: ids, endsWait: names(ids))
         case "turn":

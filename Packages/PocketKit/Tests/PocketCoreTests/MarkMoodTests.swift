@@ -6,7 +6,7 @@ import XCTest
 
 final class MarkMoodTests: XCTestCase {
     func testActiveMoodsAlwaysAnimate() {
-        let active: [MarkMood] = [.listening, .hearing, .thinking, .speaking(aloud: true), .speaking(aloud: false)]
+        let active: [MarkMood] = [.listening, .hearing, .thinking, .speaking]
         for mood in active {
             XCTAssertTrue(mood.animates(on: .external), "\(mood)")
             XCTAssertTrue(mood.animates(on: .battery), "\(mood)")

@@ -124,7 +124,7 @@ Upgrade signals. Each incompatible pairing names the side that must upgrade:
 - `turn {phase, message_ids, …}`: `received` is the delivery of the listed messages to the
   brain; `thinking`, `tool`, `speaking`, `done`, `idle` follow.
 - `answer_final {message_ids, text, speech_id}` and its answer row (with the same `message_ids`;
-  a cut answer's row has `full_text`). `duoduo_said` carries text deltas. The channel broadcasts
+  a cut answer's row has `full_text`). The channel sends no partial text. It broadcasts
   `answer_final` before it persists the answer's row; the app's dedupe of live answers against
   their rows relies on that order. A `folded` answer row has no `answer_final` and is never a
   reply: it is not sent to the device and does not end a wait.
@@ -281,8 +281,7 @@ Payload details:
   the running turn). The reply to a press is the answer whose `message_ids` contains the press's
   message; it ends the wait. A message can appear in two turns (queued rather than folded); both
   are reported.
-  - Live: that `answer_final`. Partial text is not forwarded while a message waits:
-    `duoduo_said` names no message.
+  - Live: that `answer_final`.
   - Room log: the answer row with that message in `message_ids`, from the replay before `ready`
     or `GET /api/imlog?since=`.
   - Any other answer arriving while a press waits is forwarded as usual (REPLY final +
@@ -322,9 +321,8 @@ socket, or a new press.
   front the REPLY is quiet (section 7 item 10): the device stores it without an alert. The app receives
   answers live on `/live` (foreground, reply wait, ambient), as rows above its cursor when the
   link becomes ready (a BLE wake), and from Background App Refresh. Fully suspended, nothing
-  arrives until the next wake. Without a pending press, partial REPLY texts (`final` 0) of a
-  streaming answer precede the final one under the same id; a device that alerts should alert
-  once per `reply_id`.
+  arrives until the next wake. The app sends only final REPLYs; a device that alerts should
+  still alert once per `reply_id`.
 - When the link becomes ready the newest answer is sent only if the device was not handed it yet
   (it came while the link was down, possibly before a relaunch). Earlier builds re-sent the latest
   answer on every link-ready; with an alert on every REPLY that repeated the alert on each

@@ -136,7 +136,6 @@ public struct ThreadBuilder {
         // (a later question) come below it, live and after a catch-up alike. `TurnState.settle`
         // drops it when its own row is admitted, so it is never shown twice.
         for p in input.turn.provisional { items.append(.provisional(p)) }
-        let loggedAnswers = Set(input.entries.filter(\.isReply).map { $0.shownText.trimmingCharacters(in: .whitespacesAndNewlines) })
         // The log is in order per day; notes and live answers are interleaved by time (the phone
         // and the channel host keep network time). A stable sort keeps rows without a parseable
         // time where the log put them.
@@ -236,12 +235,7 @@ public struct ThreadBuilder {
         for p in input.outbox where !logged.contains(p.messageID) {
             rows.append(.pending(p))
         }
-        // A turn of room speech names no message, so its logged answer does not end it; it ends
-        // when the speech does. Once its streamed text is logged, the row stands for it.
-        if let w = input.turn.working,
-           w.text.isEmpty || !loggedAnswers.contains(w.text.trimmingCharacters(in: .whitespacesAndNewlines)) {
-            rows.append(.working(w))
-        }
+        if let w = input.turn.working { rows.append(.working(w)) }
 
         // "已送达" sits under my last logged row when nothing of mine is pending after it.
         if let i = lastMineIndex, case .mine(var m) = rows[i], m.delivery == nil,

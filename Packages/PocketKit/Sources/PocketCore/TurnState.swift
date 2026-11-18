@@ -13,7 +13,6 @@ import Foundation
 ///   without input), `label` + `input_summary` (the full call), and `label` = `<name> ✓` (the
 ///   result). The first two fill one step; the result marks the oldest open step of that name
 ///   done. The channel drops `tool_use_id`, so parallel calls of one tool pair up in order.
-/// - `duoduo_said` deltas (not reactions) stream the answer text, folded by `speech_id`.
 /// - Correlation is by `message_ids`. An `answer_final` or `turn idle` naming one of the bubble's
 ///   messages, or any one when the bubble has none, ends it; an answer to other inputs leaves a
 ///   provisional answer and the bubble goes on. A turn can cover several messages (the brain
@@ -21,7 +20,7 @@ import Foundation
 /// - After a reconnect `ready.turn` restores the bubble (`restore`).
 public struct TurnState: Equatable, Sendable {
     public enum Phase: String, Equatable, Sendable {
-        case received, thinking, tool, streaming
+        case received, thinking, tool
     }
 
     public struct Step: Equatable, Sendable {
@@ -78,8 +77,6 @@ public struct TurnState: Equatable, Sendable {
         public var messages: [String] = []
         public var phase: Phase
         public var steps: [Step] = []
-        public var text = ""
-        public var speechID: String?
         public var startedAt: Date?
         /// Current step for the nav subtitle and the ambient view while `tool` ("在查 · <line>").
         public var toolLabel: String? { phase == .tool ? steps.last?.line : nil }
@@ -134,9 +131,9 @@ public struct TurnState: Equatable, Sendable {
         if var w = working {
             for id in snapshot.messageIDs where !w.messages.contains(id) { w.messages.append(id) }
             working = w
-        } else if let phase = Phase(rawValue: snapshot.phase), phase != .streaming {
+        } else if let phase = Phase(rawValue: snapshot.phase) {
             // Only a brain at work gets a bubble. `speaking` and `done` are a playback, whose
-            // text arrives as a row; `streaming` is the app's own phase, not a wire one.
+            // text arrives as `answer_final` and a row.
             working = Working(messages: snapshot.messageIDs, phase: phase, startedAt: nil)
         }
         return before != working
@@ -170,7 +167,6 @@ public struct TurnState: Equatable, Sendable {
                 return true
             case "thinking":
                 var w = working ?? Working(messages: ids, phase: .thinking, startedAt: now)
-                if w.phase == .streaming { return false }
                 // Steps stay open until their result frame: a thinking frame between parallel
                 // calls and their results must not close them.
                 w.phase = .thinking
@@ -205,7 +201,7 @@ public struct TurnState: Equatable, Sendable {
                         w.steps.append(Step(name: name))
                     }
                 }
-                if w.phase != .streaming { w.phase = .tool }
+                w.phase = .tool
                 let changed = w != working
                 working = w
                 return changed
@@ -216,39 +212,16 @@ public struct TurnState: Equatable, Sendable {
             default:
                 return false
             }
-        case "duoduo_said":
-            if f["kind"] as? String == "reaction" { return false }
-            let chunk = f["text"] as? String ?? ""
-            let id = f["speech_id"] as? String
-            var w = working ?? Working(phase: .streaming, startedAt: now)
-            if w.speechID != nil, w.speechID == id {
-                w.text += chunk
-            } else {
-                w.speechID = id
-                w.text = chunk
-            }
-            for i in w.steps.indices { w.steps[i].done = true }
-            w.phase = .streaming
-            working = w
-            return true
         case "answer_final":
             let text = f["text"] as? String ?? ""
             // An answer naming the bubble's messages ends it; its steps are this answer's. A
             // bubble still at 「收到了」 has none. An answer to other inputs leaves the bubble
-            // waiting, without the streamed text that was this answer's.
+            // waiting.
             var trace = Trace.empty
-            if let w = working {
-                if Self.names(w, ids) {
-                    trace = Trace(steps: w.steps.map { s -> Step in var d = s; d.done = true; return d },
-                                  elapsed: w.startedAt.map { now.timeIntervalSince($0) })
-                    working = nil
-                } else if w.speechID != nil, w.speechID == f["speech_id"] as? String {
-                    var k = w
-                    k.text = ""
-                    k.speechID = nil
-                    k.phase = .thinking
-                    working = k
-                }
+            if let w = working, Self.names(w, ids) {
+                trace = Trace(steps: w.steps.map { s -> Step in var d = s; d.done = true; return d },
+                              elapsed: w.startedAt.map { now.timeIntervalSince($0) })
+                working = nil
             }
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
             provisional.append(Provisional(text: text, messageIDs: ids, trace: trace, at: now))

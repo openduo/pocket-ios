@@ -46,8 +46,7 @@ duoduo identity, iOS conventions. Values come from the ambient tokens
 | ambient listening (also 静音) | `listening` | head cocked | teal, follows the microphone | 环境模式 · 在听 |
 | hold to talk | `hearing` | head cocked further | teal, strong, follows the microphone | 在听你说 |
 | `turn received` / `thinking` / `tool` | `thinking` | bars ripple slowly | violet, slow pulse | 收到了 / 在想… / 在查 |
-| `duoduo_said` streaming | `speaking` | bars talk | pink, steady pulse | 正在回复 |
-| playback (ambient) | `speaking` aloud | bars follow the playback level | pink, follows the playback | 正在说 |
+| playback (ambient) | `speaking` | bars follow the playback level | pink, follows the playback | 正在说 |
 | offline, not set up, unpaired, deaf, paused | `unavailable` | grey and still | none | 连不上 · 正在重试 … |
 
 - Motion: the mark is drawn every frame; the level it follows is eased between audio blocks.
@@ -151,8 +150,7 @@ Driven by `turn` frames on `/live`, scoped to the pending turn.
 message delivered ──▶ working bubble "收到了"        (turn received, message_ids)
                      ├─ "在想" + dots                (turn thinking, ≤ 1 per 2 s)
                      ├─ "在查" + step list           (turn tool: label, input_summary; "✓" result)
-                     ├─ streaming text + caret        (duoduo_said deltas, same speech_id)
-                     └─ final bubble                  (answer_final, replaces the stream)
+                     └─ final bubble                  (answer_final, the whole text)
 ```
 
 - The working bubble sits where the answer will appear and turns into it; no jump.
@@ -299,7 +297,7 @@ Two presentations of one state:
 | Listening | `role: master`, `meta.state: listening`, uplink live | 在听, the halo follows RMS |
 | Heard | `transcript` frame | heard line updates |
 | Thinking / tool | `turn` frames | 在想 / 在查, step line below (§4.4) |
-| Speaking | local playback of a `c-` speech | 正在说, caption grows with `duoduo_said` |
+| Speaking | local playback of a `c-` speech | 正在说, caption is the answer being played |
 | Filler | local playback of an `s` speech | 正在说, no caption |
 | 静音 | user tapped 静音 | 在听; "已静音：还在听，回复只显示在屏幕上" |
 | Seat taken | `role: peer` (another edge in the same room) | "另一台设备在听" + 在这台手机上听 (re-hello) |
@@ -390,7 +388,7 @@ is removed with the web view.
 | Room state | `GET /api/state?room=` | `daemon_ok`, `cerebellum_ok`, `capture.owner`, `controls`, `room_name`, `date`, `limits`; no rows |
 | Older history | `GET /api/imlog?room=&date=YYYY-MM-DD` | one day per request, walked backwards while the user scrolls up; also the first load for a room without a cursor |
 | Rows without a socket | `GET /api/imlog?room=&since=<seq>` | `{entries, seq}`: Background App Refresh, BLE wake |
-| Live updates (always) | WS `/live?room=&since=<seq>&audio=0\|1` | `meta`, `audio_params` (audio on only), the rows after `since`, `ready{seq, turn, messages, api}`, then `row`, `message`, `turn`, `duoduo_said`, `answer_final`, `transcript`, `playback`, `tts_interrupted`, `cerebellum`, `understood`/`wake_ignored`/`ack_silenced` |
+| Live updates (always) | WS `/live?room=&since=<seq>&audio=0\|1` | `meta`, `audio_params` (audio on only), the rows after `since`, `ready{seq, turn, messages, api}`, then `row`, `message`, `turn`, `answer_final`, `transcript`, `playback`, `tts_interrupted`, `cerebellum`, `understood`/`wake_ignored`/`ack_silenced` |
 | Typed text | `POST /api/messages?room=` JSON `{text, attachments?}`, `Idempotency-Key` | 202 `{message_id, at}` |
 | Attachment upload | `POST /api/upload?room=&name=` (raw body, `Content-Type` = mime) | 200 `{name, mime, path, sha256}` → goes into the message's `attachments` |
 | Attachment display | `GET /api/attachment?room=&sha256=&mime=&name=` | immutable, cache forever |
@@ -622,7 +620,7 @@ alternatives are kept for later:
   days by date; a fetched day replaces its file whole and drops its journal. Nothing is merged
   locally beyond pending rows.
 - The thread is built from the days in view: it starts at the newest day with rows, and reaching
-  the top shows the cached day before, then asks the server for older days. A streamed answer
+  the top shows the cached day before, then asks the server for older days. A live answer
   rebuilds those days only, not the whole cache. Opening the cache lists its days; a day's file is
   read the first time it is shown.
 - Scrolled up (by hand, or a stray tap on the status bar), a round ⌄ in the corner jumps back to
@@ -684,7 +682,7 @@ not part of the repository.
 | `empty` | first conversation, three ways to talk |
 | `chat-working` | history, Passport voice note, 多多 working with tool steps |
 | `chat-done` / `chat-done-tap` | answered steps: collapsed line; the list opened after 1 s through the real toggle |
-| `voice-states` | failed voice note, didn't catch, uploading, streaming answer |
+| `voice-states` | failed voice note, didn't catch, uploading, a live answer before its row |
 | `composer-voice` / `composer-text` | hold-to-talk default and text mode |
 | `hold-preparing` / `hold-record` / `hold-cancel` | hold-to-talk preparing, recording, cancel armed (§4.6) |
 | `duoduo-files` | a file row from 多多 |
@@ -694,7 +692,7 @@ not part of the repository.
 | `settings` | settings list |
 | `onboard-tailnet` / `onboard-connect` | onboarding steps 1 and 2 |
 | `offline` | offline banner, cached thread, queued message |
-| `live-long-answer` | a long streaming answer pinned in the thread |
+| `live-long-answer` | a long live answer pinned in the thread |
 
 Host, room and device names in the fixtures are placeholders; a fixture launch never shows the
 stored channel settings. The attach menu (+) is a system menu and has no fixture.

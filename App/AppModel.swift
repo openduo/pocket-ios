@@ -264,12 +264,11 @@ final class AppModel: ObservableObject {
         let aloud = ambient.isOn && ambient.speaking
         if let w = chat.working {
             switch w.phase {
-            case .received: return (aloud ? .speaking(aloud: true) : .thinking, String(localized: "收到了"), true)
-            case .thinking: return (aloud ? .speaking(aloud: true) : .thinking, String(localized: "在想…"), true)
+            case .received: return (aloud ? .speaking : .thinking, String(localized: "收到了"), true)
+            case .thinking: return (aloud ? .speaking : .thinking, String(localized: "在想…"), true)
             // The phase only: the step line lives in the thread's working card (design §4.4). A
             // long subtitle widens the bar's centre item and pushes 多多 off centre.
-            case .tool: return (aloud ? .speaking(aloud: true) : .thinking, String(localized: "在查"), true)
-            case .streaming: return (.speaking(aloud: aloud), String(localized: "正在回复"), true)
+            case .tool: return (aloud ? .speaking : .thinking, String(localized: "在查"), true)
             }
         }
         if ambient.isOn {
@@ -279,7 +278,7 @@ final class AppModel: ObservableObject {
             case .offline: return (.unavailable, String(localized: "环境模式 · 连不上，已停止收音"), false)
             case .starting: return (.listening, String(localized: "环境模式 · 正在打开"), true)
             default:
-                if ambient.speaking { return (.speaking(aloud: true), String(localized: "环境模式 · 正在说"), true) }
+                if ambient.speaking { return (.speaking, String(localized: "环境模式 · 正在说"), true) }
                 if ambient.silent { return (.listening, String(localized: "环境模式 · 在听 · 静音"), true) }
                 return (.listening, String(localized: "环境模式 · 在听"), true)
             }

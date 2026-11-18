@@ -243,7 +243,7 @@ enum Demo {
             notes = [(ThreadBuilder.parse(at(0, 10, 2))!, String(localized: "没听清，再说一次"))]
             outbox.append(OutboxItem(body: .voice(voiceID: UUID(), durationMs: 5000), state: .sending))
             turn.expect(messageID: "d5")
-            turn.handle(frame: ["type": "duoduo_said", "speech_id": "c-d5", "text": L("我查了一下，周五 19:00 和 20:30 还有四人位。要我帮你订下来，晚点提醒你打电话吗", "I checked: tables for four are free at 19:00 and 20:30 on Friday. Want me to remind you to call and book")])
+            turn.handle(frame: ["type": "answer_final", "speech_id": "c-d5", "message_ids": ["d5"], "text": L("我查了一下，周五 19:00 和 20:30 还有四人位。要我帮你订下来，晚点提醒你打电话吗", "I checked: tables for four are free at 19:00 and 20:30 on Friday. Want me to remind you to call and book")])
         case "composer-voice", "composer-text":
             entries.append(passportAsk)
             entries.append(ImlogEntry(at: at(0, 9, 39), speaker: "多多", kind: "answer", text: L("好，明天 15:00 提醒你给妈妈打电话。那个时间你没有别的安排。", "OK, I'll remind you to call Mom at 15:00 tomorrow. You're free then."), unspoken: true))
@@ -281,7 +281,7 @@ enum Demo {
             for (i, l) in [("V1", L("多多，帮我想想周末带孩子去哪", "DuoDuo, where should we take the kids this weekend?")), ("V2", L("别太远，开车一小时以内", "Not too far, under an hour's drive")), ("V1", L("最好有草坪", "Somewhere with grass")), ("V2", L("带上野餐垫", "Bring the picnic blanket")), ("V1", L("那就这么定", "Let's do that"))].enumerated() {
                 entries.append(ImlogEntry(at: at(0, 19, 2 + i), speaker: l.0, kind: "human", text: l.1))
             }
-            turn.handle(frame: ["type": "duoduo_said", "speech_id": "c-x", "text": L("一小时车程内有三个适合孩子的：奥森的儿童乐园、温榆河公园的草坪，还有北京植物园…", "Three kid-friendly spots within an hour: the Olympic Forest Park playground, the Wenyu River Park lawns, and the Botanical Garden…")])
+            turn.handle(frame: ["type": "answer_final", "speech_id": "c-x", "message_ids": [], "text": L("一小时车程内有三个适合孩子的：奥森的儿童乐园、温榆河公园的草坪，还有北京植物园…", "Three kid-friendly spots within an hour: the Olympic Forest Park playground, the Wenyu River Park lawns, and the Botanical Garden…")])
             chat.lastHeard = L("V1  多多，帮我想想周末带孩子去哪", "V1  DuoDuo, where should we take the kids this weekend?")
             m.ambient = AmbientSnapshot(phase: .listening, speaking: true, speakingFiller: false, aec: true, route: String(localized: "扬声器"))
             m.ambientExpanded = screen == "ambient-call"

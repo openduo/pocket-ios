@@ -15,31 +15,25 @@ final class ReplyTrackerTests: XCTestCase {
         return f
     }
 
-    func testDeltasFoldIntoFullTextUnderOneReplyID() {
+    /// The channel sends each answer whole: one final REPLY, then REPLY_DONE, under a new id.
+    func testAnswerFinalIsOneFinalReply() {
         var t = ReplyTracker()
-        let a = t.handle(frame: ["type": "duoduo_said", "speech_id": "c-1", "text": "明天"])
-        let b = t.handle(frame: ["type": "duoduo_said", "speech_id": "c-1", "text": "会下雨"])
-        guard case .reply(let id1, false, "明天") = a.first, case .reply(let id2, false, "明天会下雨") = b.first else {
-            return XCTFail("\(a) \(b)")
-        }
-        XCTAssertEqual(id1, id2)
-        // The final answer replaces the partial text under the same id, then REPLY_DONE.
-        let f = t.handle(frame: final("明天会下雨，带伞。", speech: "c-1"))
-        XCTAssertEqual(f, [.reply(replyID: id1, final: true, text: "明天会下雨，带伞。"), .replyDone(replyID: id1)])
+        let a = t.handle(frame: final("明天会下雨，带伞。", speech: "c-1"))
+        guard case .reply(let id1, true, "明天会下雨，带伞。") = a.first else { return XCTFail("\(a)") }
+        XCTAssertEqual(a, [.reply(replyID: id1, final: true, text: "明天会下雨，带伞。"), .replyDone(replyID: id1)])
+        guard case .reply(let id2, true, _) = t.handle(frame: final("二", speech: "c-2")).first else { return XCTFail() }
+        XCTAssertNotEqual(id1, id2)
     }
 
-    func testNewSpeechStartsNewReply() {
+    /// A `duoduo_said` from a channel built before it was removed sends nothing.
+    func testSpeechTextFramesAreIgnored() {
         var t = ReplyTracker()
-        let a = t.handle(frame: ["type": "duoduo_said", "speech_id": "c-1", "text": "一"])
-        let b = t.handle(frame: ["type": "duoduo_said", "speech_id": "c-2", "text": "二"])
-        guard case .reply(let i1, _, _) = a.first, case .reply(let i2, _, let text) = b.first else { return XCTFail() }
-        XCTAssertNotEqual(i1, i2)
-        XCTAssertEqual(text, "二")
+        XCTAssertEqual(t.handle(frame: ["type": "duoduo_said", "speech_id": "c-1", "text": "明天"]), [])
+        XCTAssertNil(t.lastAnswer)
     }
 
     func testReactionsAndEmptyAnswersAreSkipped() {
         var t = ReplyTracker()
-        XCTAssertEqual(t.handle(frame: ["type": "duoduo_said", "speech_id": "s9", "kind": "reaction", "text": "嗯"]), [])
         XCTAssertEqual(t.handle(frame: final("  ", speech: "c-3")), [])
         XCTAssertEqual(t.handle(frame: ["type": "transcript", "row": [:]]), [])
         XCTAssertEqual(t.rows([ImlogEntry(at: "x", speaker: "多多", kind: "reaction", text: "我看看")]), [])
@@ -118,7 +112,7 @@ final class ReplyTrackerTests: XCTestCase {
         XCTAssertEqual(id, t.memory.lastReplyID + 1)
     }
 
-    func testReplyIDsGrowByOneAndPartialsShareTheFinalsID() {
+    func testReplyIDsGrowByOne() {
         var t = ReplyTracker()
         t.clock = { 0 }
         var ids: [UInt32] = []
@@ -127,10 +121,7 @@ final class ReplyTrackerTests: XCTestCase {
             ids.append(id)
         }
         XCTAssertEqual(ids, [1, 2, 3])
-        guard case .reply(let p, false, _) = t.handle(frame: ["type": "duoduo_said", "speech_id": "c-9", "text": "四"]).first,
-              case .reply(let f, true, _) = t.handle(frame: final("四。", speech: "c-9")).first
-        else { return XCTFail() }
-        XCTAssertEqual(p, 4)
+        guard case .reply(let f, true, _) = t.handle(frame: final("四。", speech: "c-9")).first else { return XCTFail() }
         XCTAssertEqual(f, 4)
         // Wraps past 0, never sending it.
         var w = ReplyTracker()
@@ -146,8 +137,6 @@ final class ReplyTrackerTests: XCTestCase {
         var t = ReplyTracker()
         t.expect(messageID: "m2")
         XCTAssertTrue(t.awaiting)
-        // Partials are not forwarded while a message waits: they name no message.
-        XCTAssertEqual(t.handle(frame: ["type": "duoduo_said", "speech_id": "c-1", "text": "别的"]), [])
         let out = t.handle(frame: final("合并的回答", ids: ["m1", "m2"], speech: "c-1"))
         guard case .reply(let id, true, "合并的回答") = out.first else { return XCTFail("\(out)") }
         XCTAssertEqual(out.last, .replyDone(replyID: id))
@@ -178,8 +167,7 @@ final class ReplyTrackerTests: XCTestCase {
     // Passport press never is.
     func testQuietFollowsTheDisplayExceptForThePressAnswer() {
         var t = ReplyTracker()
-        guard case .reply(let proactive, false, _) = t.handle(frame: ["type": "duoduo_said", "speech_id": "c-1", "text": "早"]).first
-        else { return XCTFail() }
+        guard case .reply(let proactive, true, _) = t.handle(frame: final("早")).first else { return XCTFail() }
         XCTAssertTrue(t.isQuiet(replyID: proactive, display: .phone))
         XCTAssertTrue(t.isQuiet(replyID: proactive, display: .phoneAwake))
         XCTAssertFalse(t.isQuiet(replyID: proactive, display: .passport))
@@ -199,16 +187,13 @@ final class ReplyTrackerTests: XCTestCase {
         XCTAssertTrue(t.isQuiet(replyID: next, display: .phone))
     }
 
-    func testPartialsOfAnAdoptedWaitAnswerThePress() {
-        // A wait adopted from KEEPALIVE has no message id: the next answer, partials included, is
-        // the press's answer and is never quiet.
+    func testTheNextAnswerOfAnAdoptedWaitAnswersThePress() {
+        // A wait adopted from KEEPALIVE has no message id: the next answer is the press's answer
+        // and is never quiet.
         var t = ReplyTracker()
         t.expect(messageID: nil)
-        guard case .reply(let p, false, _) = t.handle(frame: ["type": "duoduo_said", "speech_id": "c-2", "text": "好"]).first
-        else { return XCTFail() }
-        XCTAssertFalse(t.isQuiet(replyID: p, display: .phone))
         guard case .reply(let f, true, _) = t.handle(frame: final("好的", speech: "c-2")).first else { return XCTFail() }
-        XCTAssertEqual(f, p)
+        XCTAssertFalse(t.awaiting)
         XCTAssertFalse(t.isQuiet(replyID: f, display: .phone))
     }
 

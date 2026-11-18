@@ -39,7 +39,6 @@ final class PocketEngine: @unchecked Sendable {
 
     private var assembler = PressAssembler()
     private var tracker = ReplyTracker()
-    private var savedReplyID: UInt32 = 0
     private var refused = false
 
     // Per-press measurements.
@@ -95,7 +94,6 @@ final class PocketEngine: @unchecked Sendable {
         if let d = defaults.data(forKey: Keys.replyMemory),
            let m = try? JSONDecoder().decode(ReplyTracker.Memory.self, from: d) {
             tracker.memory = m
-            savedReplyID = m.lastReplyID
         }
         link.onMessage = { [unowned self] in handle($0) }
         link.onReady = { [unowned self] in linkReady() }
@@ -454,9 +452,6 @@ final class PocketEngine: @unchecked Sendable {
                     let messages = tracker.memory.lastAnswer.flatMap { $0.replyID == id ? $0.messages : nil } ?? []
                     AnswerNotice.post(replyID: id, text: text, messageIDs: messages, silent: linked)
                 }
-            case .reply:
-                // A partial may take a new id; the counter must not go back after a relaunch.
-                if tracker.memory.lastReplyID != savedReplyID { saveReplyMemory() }
             case .work(let phase, _):
                 AppLog.shared.log("work", ["phase": phase.rawValue, "source": source, "app": AppPhase.value])
             case .replyDone(PocketConstants.noReplyID):
@@ -475,7 +470,6 @@ final class PocketEngine: @unchecked Sendable {
     private func saveReplyMemory() {
         guard let d = try? JSONEncoder().encode(tracker.memory) else { return }
         UserDefaults.standard.set(d, forKey: Keys.replyMemory)
-        savedReplyID = tracker.memory.lastReplyID
     }
 
     // MARK: /live
