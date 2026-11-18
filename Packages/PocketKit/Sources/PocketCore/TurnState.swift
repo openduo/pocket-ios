@@ -94,6 +94,10 @@ public struct TurnState: Equatable, Sendable {
 
     public private(set) var working: Working?
     public private(set) var provisional: [Provisional] = []
+    /// The open turn's answer has ended its bubble. The turn's later frames (the send's own tool
+    /// result, the thinking before its closing text) must not open a new one; the next turn's
+    /// `received`, or `idle`, clears it.
+    private var answered = false
     /// Tool steps of answered turns in this session, by `msg:<message_ids>` and by
     /// `text:<answer>`, for the collapsed step line above the final answer. Not persisted: after a
     /// relaunch an answer shows without its steps.
@@ -126,6 +130,7 @@ public struct TurnState: Equatable, Sendable {
         let before = working
         guard let snapshot else {
             working = nil
+            answered = false
             return before != nil
         }
         if var w = working {
@@ -157,6 +162,7 @@ public struct TurnState: Equatable, Sendable {
         case "turn":
             switch f["phase"] as? String {
             case "received":
+                answered = false
                 if var w = working {
                     for id in ids where !w.messages.contains(id) { w.messages.append(id) }
                     let changed = w != working
@@ -166,6 +172,7 @@ public struct TurnState: Equatable, Sendable {
                 working = Working(messages: ids, phase: .received, startedAt: now)
                 return true
             case "thinking":
+                if working == nil, answered { return false }
                 var w = working ?? Working(messages: ids, phase: .thinking, startedAt: now)
                 // Steps stay open until their result frame: a thinking frame between parallel
                 // calls and their results must not close them.
@@ -174,6 +181,7 @@ public struct TurnState: Equatable, Sendable {
                 working = w
                 return changed
             case "tool":
+                if working == nil, answered { return false }
                 var w = working ?? Working(messages: ids, phase: .tool, startedAt: now)
                 let raw = (f["label"] as? String) ?? ""
                 let input = f["input_summary"] as? String
@@ -206,6 +214,7 @@ public struct TurnState: Equatable, Sendable {
                 working = w
                 return changed
             case "idle":
+                answered = false
                 guard let w = working, Self.names(w, ids) else { return false }
                 working = nil
                 return true
@@ -222,6 +231,7 @@ public struct TurnState: Equatable, Sendable {
                 trace = Trace(steps: w.steps.map { s -> Step in var d = s; d.done = true; return d },
                               elapsed: w.startedAt.map { now.timeIntervalSince($0) })
                 working = nil
+                answered = true
             }
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
             provisional.append(Provisional(text: text, messageIDs: ids, trace: trace, at: now))

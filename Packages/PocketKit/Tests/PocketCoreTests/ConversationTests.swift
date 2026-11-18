@@ -244,6 +244,37 @@ final class TurnStateTests: XCTestCase {
         XCTAssertEqual(shown(build([answer])), ["好，我看看。"])
     }
 
+    /// A send is a tool call: its result frame and the thinking before the turn's closing text
+    /// come after its `answer_final`. They do not reopen the bubble under the reply; the next
+    /// turn does.
+    func testTheAnsweredTurnsLaterFramesDoNotReopenTheBubble() {
+        var t = TurnState()
+        t.handle(frame: ["type": "turn", "phase": "received", "message_ids": ["m1"]])
+        t.handle(frame: ["type": "turn", "phase": "tool", "label": "Bash", "input_summary": "duoduo channel ambient send -"])
+        t.handle(frame: ["type": "answer_final", "message_ids": ["m1"], "speech_id": "c-m1.1", "text": "好的。"])
+        XCTAssertNil(t.working)
+        XCTAssertFalse(t.handle(frame: ["type": "turn", "phase": "tool", "label": "Bash ✓"]))
+        XCTAssertFalse(t.handle(frame: ["type": "turn", "phase": "thinking", "message_ids": ["m1"]]))
+        XCTAssertNil(t.working)
+        // The closing text is a second reply; the turn then closes.
+        t.handle(frame: ["type": "answer_final", "message_ids": ["m1"], "speech_id": "c-m1.2", "text": "已经记下了。"])
+        XCTAssertEqual(t.provisional.map(\.text), ["好的。", "已经记下了。"])
+        t.handle(frame: ["type": "turn", "phase": "idle", "message_ids": ["m1"]])
+        XCTAssertNil(t.working)
+        // A turn the daemon starts after it opens a bubble again.
+        XCTAssertTrue(t.handle(frame: ["type": "turn", "phase": "thinking", "message_ids": []]))
+        XCTAssertEqual(t.working?.phase, .thinking)
+        // So does a new message received while a reply still plays.
+        var u = TurnState()
+        u.handle(frame: ["type": "answer_final", "message_ids": [], "speech_id": "c-r", "text": "嗯。"])
+        u.handle(frame: ["type": "turn", "phase": "thinking"])
+        XCTAssertNotNil(u.working, "no answer has ended a bubble yet")
+        u.handle(frame: ["type": "answer_final", "message_ids": [], "speech_id": "c-r", "text": "嗯。"])
+        XCTAssertFalse(u.handle(frame: ["type": "turn", "phase": "tool", "label": "Bash ✓"]))
+        XCTAssertTrue(u.handle(frame: ["type": "turn", "phase": "received", "message_ids": ["m2"]]))
+        XCTAssertEqual(u.working?.messages, ["m2"])
+    }
+
     /// An answer to other inputs does not end the bubble; it stays a provisional answer.
     func testAnswerToOtherInputsKeepsTheBubble() {
         var t = TurnState()
