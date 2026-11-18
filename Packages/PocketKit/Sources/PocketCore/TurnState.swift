@@ -269,21 +269,23 @@ public struct TurnState: Equatable, Sendable {
         return true
     }
 
-    /// Drops provisional answers whose log row has arrived (same text). A folded row has no
-    /// provisional and settles none.
+    /// Drops provisional answers whose log row has arrived: each reply row settles the oldest
+    /// provisional with its text and `message_ids`, so two replies of one turn with the same words
+    /// are settled one by one. A folded row has no provisional and settles none.
     @discardableResult
     public mutating func settle(with entries: [ImlogEntry]) -> Bool {
         guard !provisional.isEmpty else { return false }
-        let answers = Set(entries.filter(\.isReply).map { $0.shownText.trimmingCharacters(in: .whitespacesAndNewlines) })
         let before = provisional.count
-        provisional.removeAll { p in
-            let key = p.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard answers.contains(key) else { return false }
+        for e in entries where e.isReply {
+            let key = e.shownText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let i = provisional.firstIndex(where: {
+                $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == key && Set($0.messageIDs) == Set(e.message_ids ?? [])
+            }) else { continue }
+            let p = provisional.remove(at: i)
             if !p.trace.steps.isEmpty {
                 answerTraces["text:" + key] = p.trace
                 if !p.messageIDs.isEmpty { answerTraces[Self.traceKey(p.messageIDs)] = p.trace }
             }
-            return true
         }
         return provisional.count != before
     }

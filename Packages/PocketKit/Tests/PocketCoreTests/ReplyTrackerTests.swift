@@ -343,7 +343,7 @@ final class ReplyTrackerTests: XCTestCase {
                        [.work(phase: .thinking, label: "")])
     }
 
-    // MARK: folded rows
+    // MARK: folded rows and turns with two replies
 
     private func folded(_ text: String, ids: [String] = []) -> ImlogEntry {
         ImlogEntry(at: "2030-01-01T09:00:00Z", speaker: "多多", kind: "answer", text: text, unspoken: true,
@@ -398,5 +398,33 @@ final class ReplyTrackerTests: XCTestCase {
         XCTAssertEqual(t.pressReplyID, id)
         XCTAssertEqual(t.rows([answer("八点出发。", ids: ["m1"])]), [])
         XCTAssertTrue(t.memory.delivered.isEmpty)
+    }
+
+    /// A typed turn with a send and a final text: two `answer_final`s with the same
+    /// `message_ids`, two alerts under two ids; each row closes one, nothing is sent again.
+    private func assertTwoReplies(_ a: String, _ b: String, file: StaticString = #filePath, line: UInt = #line) {
+        var t = ReplyTracker()
+        t.expect(messageID: "m1")
+        let first = t.handle(frame: final(a, ids: ["m1"], speech: "c-m1.1"))
+        let second = t.handle(frame: final(b, ids: ["m1"]))
+        guard case .reply(let i1, true, a) = first.first, case .reply(let i2, true, b) = second.first else {
+            return XCTFail("\(first) \(second)", file: file, line: line)
+        }
+        XCTAssertNotEqual(i1, i2, file: file, line: line)
+        XCTAssertEqual(first.count + second.count, 4, file: file, line: line)
+        XCTAssertEqual(t.pressReplyID, i1, file: file, line: line)
+        XCTAssertEqual(t.rows([answer(a, ids: ["m1"])]), [], file: file, line: line)
+        XCTAssertEqual(t.memory.delivered.count, 1, file: file, line: line)
+        XCTAssertEqual(t.rows([answer(b, ids: ["m1"])]), [], file: file, line: line)
+        XCTAssertTrue(t.memory.delivered.isEmpty, file: file, line: line)
+        XCTAssertEqual(t.lastAnswer?.text, b, file: file, line: line)
+    }
+
+    func testTwoRepliesOfOneTurnAlertOnceEach() {
+        assertTwoReplies("八点出发。", "路上注意安全。")
+    }
+
+    func testTwoRepliesOfOneTurnWithTheSameWordsAlertOnceEach() {
+        assertTwoReplies("好的。", "好的。")
     }
 }

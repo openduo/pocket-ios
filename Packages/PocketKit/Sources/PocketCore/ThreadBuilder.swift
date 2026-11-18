@@ -133,12 +133,10 @@ public struct ThreadBuilder {
         var items: [Item] = input.entries.filter { !$0.isReaction }.map { .entry($0, Self.parse($0.at)) }
         for n in input.notes { items.append(.note(n.at, n.text)) }
         // A live answer sits where it arrived, as the log will put its row: rows logged after it
-        // (a later question) come below it, live and after a catch-up alike. One whose text is
-        // already logged as a reply is settled; it is not shown twice.
+        // (a later question) come below it, live and after a catch-up alike. `TurnState.settle`
+        // drops it when its own row is admitted, so it is never shown twice.
+        for p in input.turn.provisional { items.append(.provisional(p)) }
         let loggedAnswers = Set(input.entries.filter(\.isReply).map { $0.shownText.trimmingCharacters(in: .whitespacesAndNewlines) })
-        for p in input.turn.provisional where !loggedAnswers.contains(p.text.trimmingCharacters(in: .whitespacesAndNewlines)) {
-            items.append(.provisional(p))
-        }
         // The log is in order per day; notes and live answers are interleaved by time (the phone
         // and the channel host keep network time). A stable sort keeps rows without a parseable
         // time where the log put them.
@@ -219,9 +217,14 @@ public struct ThreadBuilder {
                     // A row of files was never spoken; 已播报 would be false.
                     let spoken: String? = e.unspoken == true || filesOnly ? nil : (e.truncated == true ? PocketStrings.partlySpoken() : PocketStrings.spoken())
                     let id = filesOnly ? "duo:\(e.key)" : answerID(e.message_ids, fallback: "duo:\(e.key)")
+                    // The turn's steps go with its first reply only; a second reply of the turn
+                    // (same `message_ids`) has none of its own.
+                    let first = id.hasPrefix("ans:")
+                    let trace = filesOnly || (!first && !(e.message_ids ?? []).isEmpty) ? .empty
+                        : input.turn.trace(forAnswer: e.shownText, messageIDs: first ? e.message_ids : nil)
                     // A truncated row shows the whole answer; its meta says only part was played.
                     rows.append(.duoduo(.init(id: id, text: e.shownText, at: at, spoken: spoken, showTime: true,
-                                              trace: filesOnly ? .empty : input.turn.trace(forAnswer: e.shownText, messageIDs: e.message_ids),
+                                              trace: trace,
                                               attachments: files)))
                 }
             }

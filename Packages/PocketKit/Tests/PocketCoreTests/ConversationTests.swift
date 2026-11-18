@@ -198,8 +198,9 @@ final class TurnStateTests: XCTestCase {
         t.handle(frame: ["type": "answer_final", "message_ids": ["m1"], "speech_id": "c-m1", "text": "好，明天三点。"])
         XCTAssertNil(t.working)
         XCTAssertEqual(t.provisional.map(\.text), ["好，明天三点。"])
-        // The log row settles the provisional answer and keeps its steps.
-        XCTAssertTrue(t.settle(with: [ImlogEntry(at: "a", speaker: "多多", kind: "answer", text: "好，明天三点。")]))
+        // The log row (same text and `message_ids`) settles the provisional answer and keeps its steps.
+        XCTAssertTrue(t.settle(with: [ImlogEntry(at: "a", speaker: "多多", kind: "answer", text: "好，明天三点。",
+                                                 message_ids: ["m1"])]))
         XCTAssertTrue(t.provisional.isEmpty)
         XCTAssertEqual(t.trace(forAnswer: "好，明天三点。").steps.count, 2)
         XCTAssertTrue(t.trace(forAnswer: "好，明天三点。").steps.allSatisfy(\.done))

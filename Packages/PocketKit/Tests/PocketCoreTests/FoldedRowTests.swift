@@ -4,7 +4,7 @@
 import XCTest
 @testable import PocketCore
 
-/// `folded` answer rows: shown, never replies.
+/// `folded` answer rows (shown, never replies) and turns with two replies.
 final class FoldedRowTests: XCTestCase {
     private let tz = TimeZone(identifier: "Asia/Shanghai")!
     private var now: Date { ThreadBuilder.parse("2030-01-01T04:00:00.000Z")! }
@@ -98,5 +98,51 @@ final class FoldedRowTests: XCTestCase {
         let rows = build([typed, answer("2030-01-01T01:00:05.000Z", "八点出发", ids: ["m1"]),
                           answer("2030-01-01T01:00:06.000Z", "不插话", folded: true)], TurnState())
         XCTAssertEqual(LastExchange.from(rows), LastExchange(question: "明天几点出发", mine: true, answer: "八点出发"))
+    }
+
+    // MARK: two replies in one typed turn
+
+    /// A send and the turn's final text, each with its own `answer_final` and row, same
+    /// `message_ids`: two rows in order, each settled by its own row; the turn's steps stay with
+    /// the first.
+    private func twoReplies(_ a: String, _ b: String) {
+        var turn = TurnState()
+        let t0 = ThreadBuilder.parse("2030-01-01T01:00:01.000Z")!
+        turn.expect(messageID: "m1", now: t0)
+        turn.handle(frame: ["type": "turn", "phase": "tool", "label": "Bash", "message_ids": ["m1"]], now: t0)
+        turn.handle(frame: final(a, ids: ["m1"]), now: t0.addingTimeInterval(4))
+        turn.handle(frame: final(b, ids: ["m1"]), now: t0.addingTimeInterval(5))
+        XCTAssertEqual(turn.provisional.map(\.text), [a, b])
+        let rowA = answer("2030-01-01T01:00:05.000Z", a, ids: ["m1"])
+        let rowB = answer("2030-01-01T01:00:06.000Z", b, ids: ["m1"])
+
+        XCTAssertTrue(turn.settle(with: [rowA]))
+        XCTAssertEqual(turn.provisional.map(\.text), [b])
+        var rows = build([typed, rowA], turn)
+        var shown = rows.compactMap { r -> String? in
+            if case .duoduo(let d) = r { return d.text }
+            if case .provisional(let p, _) = r { return p.text }
+            return nil
+        }
+        XCTAssertEqual(shown, [a, b])
+
+        XCTAssertTrue(turn.settle(with: [rowB]))
+        XCTAssertTrue(turn.provisional.isEmpty)
+        rows = build([typed, rowA, rowB], turn)
+        let duoduo = rows.compactMap { if case .duoduo(let d) = $0 { d } else { nil } }
+        shown = duoduo.map(\.text)
+        XCTAssertEqual(shown, [a, b])
+        XCTAssertEqual(duoduo[0].id, "ans:m1")
+        XCTAssertNotEqual(duoduo[1].id, duoduo[0].id)
+        XCTAssertFalse(duoduo[0].trace.steps.isEmpty)
+        XCTAssertTrue(duoduo[1].trace.steps.isEmpty)
+    }
+
+    func testTwoRepliesOfOneTurnAreShownOnceEachInOrder() {
+        twoReplies("八点出发。", "路上注意安全。")
+    }
+
+    func testTwoRepliesOfOneTurnWithTheSameWordsAreShownOnceEach() {
+        twoReplies("好的。", "好的。")
     }
 }
