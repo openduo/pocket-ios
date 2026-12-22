@@ -50,7 +50,7 @@ struct ThreadView: View {
                 }
             }
             .environment(\.replyTarget, model)
-            .scrollDismissesKeyboard(.interactively)
+            .modifier(HidesKeyboard())
             // The bottom anchor alone is not enough: when a row changes height, the lazy stack
             // re-estimates rows it has not built and its kept offset can point past them, leaving
             // the thread blank. While the reader is at the end, every change scrolls to the end
@@ -721,6 +721,18 @@ struct EndMarker: ViewModifier {
         } else {
             content.onAppear { atBottom = true }.onDisappear { atBottom = false }
         }
+    }
+}
+
+/// A tap on the conversation or a scroll into the keyboard puts the keyboard away.
+struct HidesKeyboard: ViewModifier {
+    func body(content: Content) -> some View {
+        content.scrollDismissesKeyboard(.interactively)
+            .simultaneousGesture(TapGesture().onEnded { Self.hide() })
+    }
+
+    static func hide() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }
 

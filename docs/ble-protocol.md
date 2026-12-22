@@ -66,8 +66,9 @@ foreground. The channel answers `sessions` (the whole list), `session_rows` (`in
 the thread, other rows append, a row with a shown `id` replaces it, `gap` puts a marker before
 them) and `sessions_error` (`forbidden` or `unavailable`). The viewer keeps rows in memory only
 while a session is open. A row of kind `notify` is a notification delivered from elsewhere
-(`from` the sending session, `from_label` how the sender named itself); the app draws it as a
-notification card, not a chat bubble.
+(`from` the sending session, `from_label` how the sender named itself); the app draws it as
+one line with a bell that opens to the text, not a chat bubble. One without text or sender (a
+finished job reporting back) is not shown.
 
 Notifications (`scope` `notify`). A listed session with `notify: true` (a chat session, or a job
 kept alive between runs) shows a notification input instead of the room's composer. The app sends

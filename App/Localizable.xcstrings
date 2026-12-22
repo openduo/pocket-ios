@@ -191,6 +191,16 @@
         }
       }
     },
+    "没有正文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No text"
+          }
+        }
+      }
+    },
     "没有摄像头权限，去设置里打开": {
       "localizations": {
         "en": {

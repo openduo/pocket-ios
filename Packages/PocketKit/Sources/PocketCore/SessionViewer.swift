@@ -125,6 +125,12 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
         TurnState.Step(name: ToolLine.displayName(label ?? ""), summary: ToolLine.summarize(inputSummary)).line
     }
 
+    /// The first line of `text` with something on it: what a folded notification shows.
+    public var preview: String? {
+        (text ?? "").split(whereSeparator: \.isNewline).lazy
+            .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+    }
+
     static func decode(_ o: [String: Any]) -> SessionRow? {
         guard let id = o["id"] as? String, let at = o["at"] as? String,
               let kind = (o["kind"] as? String).flatMap(Kind.init(rawValue:)) else { return nil }
@@ -327,7 +333,7 @@ public struct SessionViewerState: Equatable, Sendable {
     public mutating func returned() { sortNext = true }
 
     /// The rows the thread shows: steps folded, without the undrawn ones.
-    public var drawn: ArraySlice<SessionDisplayItem> { SessionDisplayItem.fold(items).dropFirst(undrawn) }
+    public var drawn: ArraySlice<SessionDisplayItem> { SessionDisplayItem.fold(items, open: openKey).dropFirst(undrawn) }
 
     public mutating func drawEarlier() { undrawn = max(0, undrawn - Self.page) }
 
@@ -435,7 +441,7 @@ public struct SessionViewerState: Equatable, Sendable {
                 loaded = true
             }
             if gap, !rows.isEmpty { items.append(.gap(id: rows[0].id)) }
-            defer { if initial { undrawn = max(0, SessionDisplayItem.fold(items).count - Self.page) } }
+            defer { if initial { undrawn = max(0, SessionDisplayItem.fold(items, open: openKey).count - Self.page) } }
             for r in rows {
                 // A row already shown is replaced in place (a tool step that failed later comes
                 // again under its id).
@@ -457,7 +463,8 @@ public struct SessionViewerState: Equatable, Sendable {
 }
 
 /// What the opened session's thread shows: rows as they are, except that consecutive tool rows
-/// fold into one steps item, as a room turn's steps fold above its answer.
+/// fold into one steps item, as a room turn's steps fold above its answer, and a notification that
+/// says neither what nor from whom is left out (a finished job reports back without any text).
 public enum SessionDisplayItem: Identifiable, Equatable, Sendable {
     case gap(id: String)
     case row(SessionRow)
@@ -472,7 +479,8 @@ public enum SessionDisplayItem: Identifiable, Equatable, Sendable {
         }
     }
 
-    public static func fold(_ items: [SessionThreadItem]) -> [SessionDisplayItem] {
+    /// `open` is the session shown: its own name as the sender says nothing.
+    public static func fold(_ items: [SessionThreadItem], open: String? = nil) -> [SessionDisplayItem] {
         var out: [SessionDisplayItem] = []
         for item in items {
             switch item {
@@ -484,6 +492,8 @@ public enum SessionDisplayItem: Identifiable, Equatable, Sendable {
                 } else {
                     out.append(.steps(id: r.id, rows: [r]))
                 }
+            case .row(let r) where r.kind == .notify && r.preview == nil && r.fromLabel == nil && (r.from == nil || r.from == open):
+                continue
             case .row(let r):
                 out.append(.row(r))
             }

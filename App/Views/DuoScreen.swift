@@ -93,9 +93,10 @@ private struct SideScreen: View {
                 .environment(\.offstage, open)
             if open { SessionPane(viewer: viewer) }
         }
-        // The keyboard was up for the other conversation.
+        // The keyboard was up for the other conversation. It goes at once: its animation would carry
+        // the rows of the new one across the screen.
         .onChange(of: viewer.state.openKey) { _, _ in
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            UIView.performWithoutAnimation { HidesKeyboard.hide() }
         }
     }
 }

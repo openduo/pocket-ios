@@ -493,7 +493,26 @@ enum Demo {
             ["id": "r4", "at": at(0, 9, 13), "kind": "notify", "from_label": L("日报", "Daily report"), "text": L("场地合同已经签好，扫描件在共享目录。", "The venue contract is signed; the scan is in the shared folder.")],
             ["id": "r5", "at": at(0, 9, 14), "kind": "tool", "label": "Bash", "input_summary": "ls shared/contracts"],
             ["id": "r6", "at": at(0, 9, 14), "kind": "tool", "label": "Read", "input_summary": "shared/contracts/venue.pdf"],
+            // A finished job's report without text: not shown.
+            ["id": "r6b", "at": at(0, 9, 14), "kind": "notify", "text": ""],
             ["id": "r7", "at": at(0, 9, 15), "kind": "tool", "label": "Notify"],
+            ["id": "r8", "at": at(0, 9, 16), "kind": "notify", "from": "job:export", "text": L("""
+            导出完成，共 3 份，已逐份核对行数。
+
+            第一份是本周的发布会进度，按日期排好，缺周三的记录，原始表里也没有，所以留空，没有补。
+            第二份是场地合同的付款节点，金额和扫描件一致，最后一笔在活动结束后十天内付。
+            第三份是嘉宾名单，确认了十二位，还有三位没有回复，名单末尾单独列出。
+
+            请先看第三份，今天下班前告诉我要不要再催一次。看完后我会把三份合成一个文件放到共享目录，旧文件保留一周再删。
+            """, """
+            The export is done: three files, row counts checked one by one.
+
+            The first is this week's launch progress by date. Wednesday is missing in the source too, so it stays empty.
+            The second lists the venue contract's payments; the amounts match the scan.
+            The third is the guest list: twelve confirmed, three yet to answer, listed at the end.
+
+            Please read the third one first and tell me today whether to ask them again.
+            """)],
         ]
         viewer.frame(["type": "session_rows", "key": key, "rows": rows, "initial": true])
     }

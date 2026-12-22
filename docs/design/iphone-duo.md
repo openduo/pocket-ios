@@ -65,6 +65,10 @@ It has the same place, title row and input as 多多, and is still not mistaken 
 a bell, a brown border and 「通知 main…」, because sending puts a notification into that session. A
 refusal shows above the input and keeps the text. A session that takes none says so there.
 
+A notification in a session is written for the agent, so it is one line, like the steps: a bell,
+the sender and how it starts. A tap opens the text. A tap on the conversation, or a scroll into the
+keyboard, puts the keyboard away; another session puts it away at once, without its animation.
+
 A long session opens with its latest rows (`ThreadTail.page`); 「更早的 N 条」 at the top adds more and
 keeps the reader at the same row.
 

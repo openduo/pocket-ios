@@ -153,7 +153,8 @@ struct SessionColumn: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SessionThreadView(viewer: viewer, onPullDown: onPullDown)
+            // A new thread per session: it starts at its end, wherever the last one was left.
+            SessionThreadView(viewer: viewer, onPullDown: onPullDown).id(viewer.state.openKey)
                 .overlay(alignment: .bottom) { ToastSlot() }
             if let s = viewer.state.openSession {
                 if model.notifyEnabled, s.notify {
@@ -237,7 +238,14 @@ struct SessionThreadView: View {
                     withAnimation { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
                 }
             }
+            .modifier(HidesKeyboard())
             .modifier(PullToClose(action: onPullDown))
+            // A notification opened at the end grows upwards; its line is kept on screen.
+            .environment(\.revealRow) { id in
+                guard atBottom else { return }
+                atBottom = false
+                DispatchQueue.main.async { proxy.scrollTo(id, anchor: .top) }
+            }
             // As in `ThreadView`: while the reader is at the end, every change scrolls to the end
             // row after layout.
             // A reader scrolled up stays where they are.
@@ -309,7 +317,7 @@ private struct SessionItemView: View {
             case .reply:
                 ReplyBubble(text: r.text ?? "", at: r.date)
             case .notify:
-                NotifyCard(text: r.text ?? "", from: r.fromLabel ?? source, at: r.date)
+                NotifyLine(id: item.id, row: r, from: r.fromLabel ?? source)
             case .tool:
                 SessionSteps(rows: [r])
             case .system:
@@ -321,31 +329,56 @@ private struct SessionItemView: View {
     }
 }
 
-/// A notification that entered the session, from another session or a device: a card with a
-/// bell, never a chat bubble, so it does not read as part of a conversation.
-private struct NotifyCard: View {
-    var text: String
-    var from: String?
-    var at: Date?
+/// A notification that entered the session, from another session or a device. It is written for the
+/// agent, so it is one line, like the steps: a bell, who sent it and how it starts. A tap opens the
+/// whole text.
+private struct NotifyLine: View {
+    let id: String
+    let row: SessionRow
+    let from: String?
+    @State private var open = false
+    @Environment(\.revealRow) private var reveal
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 5) {
-                Image(systemName: "bell.fill").font(.caption2)
-                Text(from.map { String(localized: "通知 · 来自「\($0)」") } ?? String(localized: "通知"))
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if let at { Text(hm(at)).monospacedDigit() }
+        let preview = row.preview
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                open.toggle()
+                if open { reveal?(id) }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "bell.fill").font(.caption2).accessibilityHidden(true)
+                    Text(verbatim: [from ?? String(localized: "通知"), preview ?? String(localized: "没有正文")].joined(separator: " · "))
+                        .lineLimit(1).truncationMode(.tail)
+                        .accessibilityLabel(from.map { String(localized: "通知 · 来自「\($0)」") } ?? String(localized: "通知"))
+                        .accessibilityValue(preview ?? String(localized: "没有正文"))
+                    if preview != nil {
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .rotationEffect(.degrees(open ? 180 : 0))
+                            .accessibilityHidden(true)
+                    }
+                    Spacer(minLength: 4)
+                    if let at = row.date { Text(hm(at)).monospacedDigit() }
+                }
+                .font(.caption)
+                .foregroundStyle(Palette.notice)
+                .frame(minHeight: 28)
+                .contentShape(Rectangle())
             }
-            .font(.caption)
-            .foregroundStyle(Palette.notice)
-            Text(text).font(.subheadline).foregroundStyle(Palette.text).textSelection(.enabled)
+            .buttonStyle(FoldLineStyle())
+            .disabled(preview == nil)
+            .accessibilityHint(preview == nil ? "" : open ? String(localized: "收起") : String(localized: "展开"))
+            if open {
+                Text(row.text ?? "").font(.subheadline).foregroundStyle(Palette.text).textSelection(.enabled)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.notice.opacity(0.45)))
+            }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Palette.notice.opacity(0.45)))
-        .accessibilityElement(children: .combine)
     }
 }
 

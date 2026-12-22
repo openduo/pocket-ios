@@ -218,6 +218,23 @@ final class SessionViewerTests: XCTestCase {
         XCTAssertEqual(s.undrawn, 0)
     }
 
+    func testANotificationThatSaysNothingIsLeftOut() {
+        func notify(_ id: String, _ text: String?, from: String? = nil, label: String? = nil) -> SessionThreadItem {
+            .row(SessionRow(id: id, at: "t", kind: .notify, text: text, from: from, fromLabel: label))
+        }
+        func tool(_ id: String) -> SessionThreadItem { .row(SessionRow(id: id, at: "t", kind: .tool, label: "Bash")) }
+        let items = [tool("1"), notify("2", ""), tool("3"), notify("4", " \n", from: "k"), tool("5"),
+                     notify("6", nil, from: "job:a"), notify("7", "", label: "a"), notify("8", "x")]
+        XCTAssertEqual(SessionDisplayItem.fold(items, open: "k").map(\.id), ["steps:1", "row:6", "row:7", "row:8"])
+    }
+
+    func testANotificationIsPreviewedByItsFirstLine() {
+        func preview(_ t: String?) -> String? { SessionRow(id: "1", at: "t", kind: .notify, text: t).preview }
+        XCTAssertEqual(preview("\n  \n  first \nsecond"), "first")
+        XCTAssertNil(preview(" \n"))
+        XCTAssertNil(preview(nil))
+    }
+
     func testTheToolInUse() {
         XCTAssertEqual(SessionSummary(key: "k", name: "n", group: .job, status: "running", tools: ["Read", "mcp__srv__Search"]).tool, "Search")
         XCTAssertNil(SessionSummary(key: "k", name: "n", group: .job, status: "running").tool)
