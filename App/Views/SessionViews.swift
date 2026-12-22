@@ -217,8 +217,12 @@ struct SessionThreadView: View {
                         SessionItemView(item: item, source: source(of: item, st)).id(item.id)
                             .transition(.opacity)
                     }
-                    Color.clear.frame(height: 1).id(Self.bottomID)
-                        .modifier(EndMarker(atBottom: $atBottom))
+                    // Lazy for the marker alone: before iOS 18 it says where the reader is by
+                    // appearing and disappearing.
+                    LazyVStack(spacing: 0) {
+                        Color.clear.frame(height: 1).modifier(EndMarker(atBottom: $atBottom))
+                    }
+                    .id(Self.bottomID)
                 }
                 // A readable column on a wide display (iPhone Duo's inner screen); the full width
                 // on a phone.
@@ -251,6 +255,7 @@ struct SessionThreadView: View {
             // A reader scrolled up stays where they are.
             .onChange(of: st.items) { _, _ in
                 guard atBottom else { return }
+                viewer.trimDrawn()
                 DispatchQueue.main.async { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -310,9 +315,15 @@ private struct SessionItemView: View {
         case .row(let r):
             switch r.kind {
             case .message:
-                if !(r.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    MineBubble(text: r.text ?? "", voiceSource: nil, durationMs: nil, attachments: [],
-                               meta: source.map { .plain(String(localized: "来自「\($0)」")) }, dimmed: false)
+                if let name = r.fromLabel {
+                    MemberBubble(name: name, row: r)
+                } else if r.preview != nil || r.note != nil {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        MineBubble(text: r.text ?? "", quote: r.quote, voiceSource: nil, durationMs: nil, attachments: [],
+                                   meta: source.map { .plain(String(localized: "来自「\($0)」")) }, dimmed: false)
+                        if let n = r.note { AgentNote(text: n).padding(.horizontal, 6).padding(.leading, 56) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             case .reply:
                 ReplyBubble(text: r.text ?? "", at: r.date)
@@ -341,6 +352,7 @@ private struct NotifyLine: View {
 
     var body: some View {
         let preview = row.preview
+        let opens = preview != nil || row.note != nil
         VStack(alignment: .leading, spacing: 6) {
             Button {
                 open.toggle()
@@ -352,7 +364,7 @@ private struct NotifyLine: View {
                         .lineLimit(1).truncationMode(.tail)
                         .accessibilityLabel(from.map { String(localized: "通知 · 来自「\($0)」") } ?? String(localized: "通知"))
                         .accessibilityValue(preview ?? String(localized: "没有正文"))
-                    if preview != nil {
+                    if opens {
                         Image(systemName: "chevron.down")
                             .font(.caption2.weight(.semibold))
                             .rotationEffect(.degrees(open ? 180 : 0))
@@ -367,10 +379,16 @@ private struct NotifyLine: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(FoldLineStyle())
-            .disabled(preview == nil)
-            .accessibilityHint(preview == nil ? "" : open ? String(localized: "收起") : String(localized: "展开"))
+            .disabled(!opens)
+            .accessibilityHint(!opens ? "" : open ? String(localized: "收起") : String(localized: "展开"))
             if open {
-                Text(row.text ?? "").font(.subheadline).foregroundStyle(Palette.text).textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 6) {
+                    if let q = row.quote { AnsweredLine(text: q) }
+                    if let t = row.text, !t.isEmpty {
+                        Text(t).font(.subheadline).foregroundStyle(Palette.text).textSelection(.enabled)
+                    }
+                    if let n = row.note { AgentNote(text: n) }
+                }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -379,6 +397,85 @@ private struct NotifyLine: View {
         }
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// What someone wrote in the session's group chat: on the left under their name, as chat apps show
+/// it, on a lighter fill than the session's own answers.
+private struct MemberBubble: View {
+    let name: String
+    let row: SessionRow
+
+    var body: some View {
+        let text = row.text ?? ""
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(name).lineLimit(1)
+                if let at = row.date { Text(hm(at)).monospacedDigit() }
+            }
+            .font(.caption).foregroundStyle(Palette.secondary).padding(.horizontal, 6)
+            if row.quote != nil || !text.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let q = row.quote { AnsweredLine(text: q) }
+                    if !text.isEmpty {
+                        Text(linkified(text)).font(.body).foregroundStyle(Palette.text).tint(Palette.brand).textSelection(.enabled)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(BubbleShape(mine: false, tail: true).fill(Palette.cell))
+                .overlay(BubbleShape(mine: false, tail: true).stroke(Palette.hairline))
+                .contextMenu {
+                    Button { UIPasteboard.general.string = text.isEmpty ? row.quote : text } label: { Label(String(localized: "拷贝"), systemImage: "doc.on.doc") }
+                }
+            }
+            if let n = row.note { AgentNote(text: n).padding(.horizontal, 6) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, 56)
+    }
+}
+
+/// The message being answered: one line behind a bar; a tap shows all of it.
+private struct AnsweredLine: View {
+    let text: String
+    @State private var open = false
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            Text(open ? text : MarkdownDoc.plainText(text).replacing("\n", with: " "))
+                .font(.footnote).foregroundStyle(Palette.secondary)
+                .lineLimit(open ? nil : 1).multilineTextAlignment(.leading)
+                .padding(.leading, 9)
+                .overlay(alignment: .leading) { Capsule().fill(Palette.placeholder).frame(width: 2.5) }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(FoldLineStyle())
+        .accessibilityLabel(String(localized: "引用：\(text)"))
+    }
+}
+
+/// What the channel added for the agent: folded, since it is not for people.
+private struct AgentNote: View {
+    let text: String
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button { open.toggle() } label: {
+                HStack(spacing: 5) {
+                    Text(String(localized: "给 agent 的说明"))
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).rotationEffect(.degrees(open ? 180 : 0))
+                        .accessibilityHidden(true)
+                }
+                .font(.caption).foregroundStyle(Palette.tertiary)
+                .frame(minHeight: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(FoldLineStyle())
+            .accessibilityHint(open ? String(localized: "收起") : String(localized: "展开"))
+            if open { Text(text).font(.footnote).foregroundStyle(Palette.secondary).textSelection(.enabled) }
+        }
     }
 }
 

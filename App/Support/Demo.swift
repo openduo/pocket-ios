@@ -488,15 +488,19 @@ enum Demo {
         guard let key = frame["open"] as? String else { return }
         let rows: [[String: Any]] = [
             ["id": "r1", "at": at(0, 9, 10), "kind": "message", "text": L("这周的周报先列个提纲，下午三点前给我。", "Outline this week's report by 3 pm.")],
+            ["id": "r1b", "at": at(0, 9, 10), "kind": "message", "quote": L("上周的周报", "Last week's report"), "text": L("照这个格式", "In this format")],
             ["id": "r2", "at": at(0, 9, 11), "kind": "tool", "label": "Read", "input_summary": L("周报模板.md", "report-template.md")],
             ["id": "r3", "at": at(0, 9, 12), "kind": "reply", "text": L("提纲：一、发布会进度；二、场地合同；三、嘉宾名单。", "Outline: 1. launch progress; 2. venue contract; 3. guest list.")],
             ["id": "r4", "at": at(0, 9, 13), "kind": "notify", "from_label": L("日报", "Daily report"), "text": L("场地合同已经签好，扫描件在共享目录。", "The venue contract is signed; the scan is in the shared folder.")],
             ["id": "r5", "at": at(0, 9, 14), "kind": "tool", "label": "Bash", "input_summary": "ls shared/contracts"],
             ["id": "r6", "at": at(0, 9, 14), "kind": "tool", "label": "Read", "input_summary": "shared/contracts/venue.pdf"],
+            ["id": "r2b", "at": at(0, 9, 13), "kind": "message", "from_label": L("小林", "Lin"),
+             "quote": L("提纲：一、发布会进度；二、场地合同；三、嘉宾名单。\n请确认第二项的付款时间，以及名单要不要按单位排。", "Outline: 1. launch progress; 2. venue contract; 3. guest list.\nPlease confirm the payment date and the order of the list."),
+             "note": "Channel: a note for the agent.", "text": L("月底前付，按单位排", "By the end of the month, by company")],
             // A finished job's report without text: not shown.
             ["id": "r6b", "at": at(0, 9, 14), "kind": "notify", "text": ""],
             ["id": "r7", "at": at(0, 9, 15), "kind": "tool", "label": "Notify"],
-            ["id": "r8", "at": at(0, 9, 16), "kind": "notify", "from": "job:export", "text": L("""
+            ["id": "r8", "at": at(0, 9, 16), "kind": "notify", "from": "job:export", "note": "Forwarded chat: a group.", "text": L("""
             导出完成，共 3 份，已逐份核对行数。
 
             第一份是本周的发布会进度，按日期排好，缺周三的记录，原始表里也没有，所以留空，没有补。

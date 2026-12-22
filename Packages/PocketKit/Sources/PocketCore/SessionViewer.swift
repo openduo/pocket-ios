@@ -91,7 +91,7 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
         /// A command receipt or a job start.
         case system
         /// A notification delivered from elsewhere: `from` the sending session, `fromLabel` the
-        /// sender as it named itself.
+        /// sender as it named itself, or who wrote a forwarded message.
         case notify
     }
 
@@ -103,11 +103,19 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
     public var label: String?
     public var inputSummary: String?
     public var failed: Bool
+    /// The sender by name. On a `message`, who wrote it in a group chat.
     public var fromLabel: String?
+    /// The message this one answers.
+    public var quote: String?
+    /// What the channel added for the agent.
+    public var note: String?
 
     public init(id: String, at: String, kind: Kind, text: String? = nil, from: String? = nil, label: String? = nil,
-                inputSummary: String? = nil, failed: Bool = false, fromLabel: String? = nil) {
+                inputSummary: String? = nil, failed: Bool = false, fromLabel: String? = nil,
+                quote: String? = nil, note: String? = nil) {
         self.fromLabel = fromLabel
+        self.quote = quote
+        self.note = note
         self.id = id
         self.at = at
         self.kind = kind
@@ -125,20 +133,22 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
         TurnState.Step(name: ToolLine.displayName(label ?? ""), summary: ToolLine.summarize(inputSummary)).line
     }
 
-    /// The first line of `text` with something on it: what a folded notification shows.
+    /// The first line with something on it, of the text or else of what it answers: what a folded
+    /// notification shows.
     public var preview: String? {
-        (text ?? "").split(whereSeparator: \.isNewline).lazy
+        [text, quote].lazy.compactMap { $0 }.flatMap { $0.split(whereSeparator: \.isNewline) }
             .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
     }
 
     static func decode(_ o: [String: Any]) -> SessionRow? {
         guard let id = o["id"] as? String, let at = o["at"] as? String,
               let kind = (o["kind"] as? String).flatMap(Kind.init(rawValue:)) else { return nil }
-        for k in ["text", "from", "label", "input_summary", "from_label"] where o[k] != nil && !(o[k] is String) { return nil }
+        for k in ["text", "from", "label", "input_summary", "from_label", "quote", "note"] where o[k] != nil && !(o[k] is String) { return nil }
         if let f = o["failed"], !(f is Bool) { return nil }
         return SessionRow(id: id, at: at, kind: kind, text: o["text"] as? String, from: o["from"] as? String,
                           label: o["label"] as? String, inputSummary: o["input_summary"] as? String,
-                          failed: o["failed"] as? Bool ?? false, fromLabel: o["from_label"] as? String)
+                          failed: o["failed"] as? Bool ?? false, fromLabel: o["from_label"] as? String,
+                          quote: o["quote"] as? String, note: o["note"] as? String)
     }
 }
 
@@ -269,12 +279,11 @@ public struct SessionViewerState: Equatable, Sendable {
     public private(set) var listed = false
     /// The open session's thread, oldest first.
     public private(set) var items: [SessionThreadItem] = []
-    /// How many of the oldest rows, steps folded, are not drawn yet. The view lays out every drawn
-    /// row for real (estimated heights left long sessions blank), so a session opens with its
-    /// latest rows and the reader asks for earlier ones.
-    public private(set) var undrawn = 0
-    /// Rows drawn at first and added by each `drawEarlier`. Display only (docs/constants.md).
-    public static let page = ThreadTail.page
+    /// `items` with the steps folded.
+    private var folded: [SessionDisplayItem] = []
+    /// The rows drawn. The view lays out every one of them for real (estimated heights left long
+    /// sessions blank), so a session opens with its latest rows and the reader asks for earlier ones.
+    private var tail = ThreadTail()
     /// The open session's initial window arrived.
     public private(set) var loaded = false
     public private(set) var error: SessionsError?
@@ -332,10 +341,27 @@ public struct SessionViewerState: Equatable, Sendable {
     /// The app came back to the front: the reader sees the list anew.
     public mutating func returned() { sortNext = true }
 
-    /// The rows the thread shows: steps folded, without the undrawn ones.
-    public var drawn: ArraySlice<SessionDisplayItem> { SessionDisplayItem.fold(items, open: openKey).dropFirst(undrawn) }
+    /// How many of the oldest rows are not drawn yet.
+    public var undrawn: Int { tail.start(in: folded) }
+    /// The rows the thread shows.
+    public var drawn: ArraySlice<SessionDisplayItem> { folded[undrawn...] }
 
-    public mutating func drawEarlier() { undrawn = max(0, undrawn - Self.page) }
+    public mutating func drawEarlier() { tail.earlier(folded) }
+
+    /// While the reader is at the end, a session open for long keeps no more than its latest rows.
+    public mutating func trimDrawn() { tail.keep(folded, atEnd: true) }
+
+    /// Reading a session again (the app returned, the socket reconnected) keeps the first drawn row.
+    private mutating func fold() {
+        folded = SessionDisplayItem.fold(items, open: openKey)
+        tail.keep(folded, atEnd: false)
+    }
+
+    private mutating func clearItems() {
+        items = []
+        folded = []
+        tail = ThreadTail()
+    }
 
     public var openSession: SessionSummary? { openKey.flatMap { k in sessions.first { $0.key == k } } }
 
@@ -381,8 +407,7 @@ public struct SessionViewerState: Equatable, Sendable {
         guard key != openKey else { return nil }
         openKey = key
         if let s = openSession { seen.opened(s) }
-        items = []
-        undrawn = 0
+        clearItems()
         loaded = false
         return watchFrame
     }
@@ -392,8 +417,7 @@ public struct SessionViewerState: Equatable, Sendable {
     public mutating func closeSession() -> [String: Any]? {
         guard openKey != nil else { return nil }
         openKey = nil
-        items = []
-        undrawn = 0
+        clearItems()
         loaded = false
         return watchFrame
     }
@@ -441,7 +465,7 @@ public struct SessionViewerState: Equatable, Sendable {
                 loaded = true
             }
             if gap, !rows.isEmpty { items.append(.gap(id: rows[0].id)) }
-            defer { if initial { undrawn = max(0, SessionDisplayItem.fold(items, open: openKey).count - Self.page) } }
+            defer { fold() }
             for r in rows {
                 // A row already shown is replaced in place (a tool step that failed later comes
                 // again under its id).
@@ -492,7 +516,7 @@ public enum SessionDisplayItem: Identifiable, Equatable, Sendable {
                 } else {
                     out.append(.steps(id: r.id, rows: [r]))
                 }
-            case .row(let r) where r.kind == .notify && r.preview == nil && r.fromLabel == nil && (r.from == nil || r.from == open):
+            case .row(let r) where r.kind == .notify && r.preview == nil && r.note == nil && r.fromLabel == nil && (r.from == nil || r.from == open):
                 continue
             case .row(let r):
                 out.append(.row(r))

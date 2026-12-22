@@ -198,7 +198,7 @@ final class SessionViewerTests: XCTestCase {
 
     func testALongSessionIsDrawnFromItsEnd() {
         func rows(_ r: Range<Int>) -> [SessionRow] { r.map { SessionRow(id: "\($0)", at: "t", kind: .reply) } }
-        let page = SessionViewerState.page
+        let page = ThreadTail.page
         var s = SessionViewerState()
         _ = s.open("k")
         _ = s.apply(.rows(key: "k", rows: rows(0..<(2 * page + 5)), initial: true, gap: false))
@@ -208,8 +208,12 @@ final class SessionViewerTests: XCTestCase {
         XCTAssertEqual(s.undrawn, page + 5, "a new row pushes none out")
         s.drawEarlier()
         XCTAssertEqual(s.undrawn, 5)
+        _ = s.apply(.rows(key: "k", rows: rows(0..<(2 * page + 9)), initial: true, gap: false))
+        XCTAssertEqual(s.undrawn, 5, "read again, it keeps the rows the reader had")
         s.drawEarlier()
         XCTAssertEqual(s.drawn.count, s.items.count)
+        s.trimDrawn()
+        XCTAssertEqual(s.drawn.count, page, "at the end, only the latest rows stay")
         let steps = (0..<(3 * page)).map { SessionRow(id: "t\($0)", at: "t", kind: .tool, label: "Bash") }
         _ = s.apply(.rows(key: "k", rows: steps, initial: true, gap: false))
         XCTAssertEqual(s.undrawn, 0, "folded steps are one row")
@@ -226,6 +230,8 @@ final class SessionViewerTests: XCTestCase {
         let items = [tool("1"), notify("2", ""), tool("3"), notify("4", " \n", from: "k"), tool("5"),
                      notify("6", nil, from: "job:a"), notify("7", "", label: "a"), notify("8", "x")]
         XCTAssertEqual(SessionDisplayItem.fold(items, open: "k").map(\.id), ["steps:1", "row:6", "row:7", "row:8"])
+        let quoted = SessionThreadItem.row(SessionRow(id: "9", at: "t", kind: .notify, text: "", quote: "q"))
+        XCTAssertEqual(SessionDisplayItem.fold([quoted]).map(\.id), ["row:9"])
     }
 
     func testANotificationIsPreviewedByItsFirstLine() {
@@ -233,6 +239,7 @@ final class SessionViewerTests: XCTestCase {
         XCTAssertEqual(preview("\n  \n  first \nsecond"), "first")
         XCTAssertNil(preview(" \n"))
         XCTAssertNil(preview(nil))
+        XCTAssertEqual(SessionRow(id: "1", at: "t", kind: .notify, text: "", quote: "q").preview, "q")
     }
 
     func testTheToolInUse() {
@@ -303,6 +310,10 @@ final class SessionViewerTests: XCTestCase {
         XCTAssertEqual(r[0].kind, .notify)
         XCTAssertEqual(r[0].fromLabel, "随身 · phone")
         XCTAssertNil(SessionEvent.decode(try frame(#"{"type":"session_rows","key":"k","rows":[{"id":"1","at":"t","kind":"notify","from_label":3}]}"#)))
+        let group = try event(#"{"type":"session_rows","key":"k","rows":[{"id":"1","at":"t","kind":"message","text":"hi","from_label":"Ann","quote":"q","note":"n"}]}"#)
+        guard case .rows(_, let g, _, _) = group else { return XCTFail() }
+        XCTAssertEqual(g, [SessionRow(id: "1", at: "t", kind: .message, text: "hi", fromLabel: "Ann", quote: "q", note: "n")])
+        XCTAssertNil(SessionEvent.decode(try frame(#"{"type":"session_rows","key":"k","rows":[{"id":"1","at":"t","kind":"message","quote":3}]}"#)))
     }
 
     func testNotifySendAndResult() throws {

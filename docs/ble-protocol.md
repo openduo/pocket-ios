@@ -68,7 +68,9 @@ them) and `sessions_error` (`forbidden` or `unavailable`). The viewer keeps rows
 while a session is open. A row of kind `notify` is a notification delivered from elsewhere
 (`from` the sending session, `from_label` how the sender named itself); the app draws it as
 one line with a bell that opens to the text, not a chat bubble. One without text or sender (a
-finished job reporting back) is not shown.
+finished job reporting back) is not shown. A `message` or `notify` row may carry `quote`, the message it
+answers, and `note`, what the channel added for the agent; a `message` with `from_label` was written
+by that person in a group chat and is drawn on the left under the name.
 
 Notifications (`scope` `notify`). A listed session with `notify: true` (a chat session, or a job
 kept alive between runs) shows a notification input instead of the room's composer. The app sends

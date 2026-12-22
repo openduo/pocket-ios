@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-Apache-2.0
 
 /// The newest rows of a thread, which the view lays out together with their real heights. The rows
-/// before them are built only when the reader scrolls up.
+/// before them are built when the reader scrolls up, or asks for them (`earlier`).
 public struct ThreadTail: Equatable, Sendable {
     /// Rows laid out at first. Display only (docs/constants.md).
     public static let page = 15
@@ -20,6 +20,12 @@ public struct ThreadTail: Equatable, Sendable {
     public mutating func keep<Row: Identifiable>(_ rows: [Row], atEnd: Bool) where Row.ID == String {
         if atEnd, rows.count - start(in: rows) > 2 * Self.page { first = nil }
         let i = start(in: rows)
+        first = rows.indices.contains(i) ? rows[i].id : nil
+    }
+
+    /// Takes one more page into the tail.
+    public mutating func earlier<Row: Identifiable>(_ rows: [Row]) where Row.ID == String {
+        let i = max(0, start(in: rows) - Self.page)
         first = rows.indices.contains(i) ? rows[i].id : nil
     }
 }

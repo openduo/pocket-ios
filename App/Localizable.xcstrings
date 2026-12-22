@@ -191,6 +191,16 @@
         }
       }
     },
+    "给 agent 的说明": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note to the agent"
+          }
+        }
+      }
+    },
     "没有正文": {
       "localizations": {
         "en": {

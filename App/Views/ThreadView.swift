@@ -172,6 +172,8 @@ enum Meta: Equatable {
 
 struct MineBubble: View {
     var text: String
+    /// What it answers, when that is not inside `text`.
+    var quote: String?
     var voiceSource: String?
     var durationMs: Int?
     var attachments: [ChannelAttachment]
@@ -185,7 +187,7 @@ struct MineBubble: View {
             ForEach(attachments, id: \.self) { a in
                 AttachmentView(attachment: a, mine: true)
             }
-            if !text.isEmpty || voiceSource != nil {
+            if !text.isEmpty || quote != nil || voiceSource != nil {
                 HStack(spacing: 8) {
                     if failed {
                         Image(systemName: "exclamationmark.circle.fill")
@@ -206,7 +208,7 @@ struct MineBubble: View {
                             VoiceGlyph().frame(width: 96, height: 16)
                         }
                         let parts = UserQuote.split(text)
-                        if let q = parts.quote {
+                        if let q = quote ?? parts.quote {
                             QuoteLine(text: q)
                         }
                         if !parts.text.isEmpty {
@@ -222,7 +224,7 @@ struct MineBubble: View {
                     .background(BubbleShape(mine: true, tail: true).fill(Palette.mineFill))
                     .opacity(dimmed ? 0.6 : 1)
                     .contextMenu {
-                        Button { UIPasteboard.general.string = text } label: { Label(String(localized: "拷贝"), systemImage: "doc.on.doc") }
+                        Button { UIPasteboard.general.string = text.isEmpty ? quote ?? "" : text } label: { Label(String(localized: "拷贝"), systemImage: "doc.on.doc") }
                         let own = UserQuote.split(text).text
                         if !own.isEmpty {
                             ShareTextActions(text: own) { sharing = SharedText(blocks: [.paragraph(AttributedString(own))]) }
@@ -249,6 +251,7 @@ struct MineBubble: View {
         if let v = voiceSource { parts.append(v == "passport" ? String(localized: "Passport 语音") : String(localized: "语音")) }
         if let d = durationMs { parts.append(String(localized: "\(Int((Double(d) / 1000).rounded())) 秒")) }
         if !attachments.isEmpty { parts.append(String(localized: "\(attachments.count) 个附件")) }
+        if let quote { parts.append(String(localized: "引用：\(quote)")) }
         parts.append(text)
         if case .attention(let s) = meta { parts.append(s) }
         return parts.joined(separator: String(localized: "，"))
@@ -720,6 +723,14 @@ struct EndMarker: ViewModifier {
             content
         } else {
             content.onAppear { atBottom = true }.onDisappear { atBottom = false }
+                // The stack keeps a row that is only just off screen, so scrolling back to it
+                // does not make it appear again.
+                .onGeometryChange(for: Bool.self) { g in
+                    guard let visible = g.bounds(of: .scrollView) else { return false }
+                    return visible.intersects(CGRect(origin: .zero, size: g.size))
+                } action: { visible in
+                    if visible { atBottom = true }
+                }
         }
     }
 }

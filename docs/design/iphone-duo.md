@@ -65,6 +65,9 @@ It has the same place, title row and input as 多多, and is still not mistaken 
 a bell, a brown border and 「通知 main…」, because sending puts a notification into that session. A
 refusal shows above the input and keeps the text. A session that takes none says so there.
 
+A message in a group chat is on the left under its writer's name, with what it answers cut to one
+line; what the channel added for the agent is folded under it. A tap opens either.
+
 A notification in a session is written for the agent, so it is one line, like the steps: a bell,
 the sender and how it starts. A tap opens the text. A tap on the conversation, or a scroll into the
 keyboard, puts the keyboard away; another session puts it away at once, without its animation.

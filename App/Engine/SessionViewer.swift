@@ -38,6 +38,7 @@ final class SessionViewer: ObservableObject {
     /// Back to the room thread: the session and the drawer close.
     func showRoom() { mutate { $0.showRoom() } }
     func drawEarlier() { mutate { $0.drawEarlier(); return nil } }
+    func trimDrawn() { mutate { $0.trimDrawn(); return nil } }
     /// The layout keeps the list on screen (the open foldable in landscape).
     func setPinned(_ on: Bool) { mutate { $0.setPinned(on) } }
 
