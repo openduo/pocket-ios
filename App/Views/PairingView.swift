@@ -178,7 +178,9 @@ struct PairingView: View {
             .font(.subheadline)
             .foregroundStyle(Palette.attention)
         }
-        Section {
+        // A section of its own: rows with a clear background after it would leave its card without
+        // the lower corners.
+        if flow.phase != .idle { Section {
             switch flow.phase {
             case .idle:
                 EmptyView()
@@ -190,6 +192,8 @@ struct PairingView: View {
                 Label(String(localized: "已配对 · 房间「\(room)」"), systemImage: "checkmark.circle.fill")
                     .foregroundStyle(Palette.ok)
             }
+        } }
+        Section {
             if case .paired = flow.phase {
                 Button(String(localized: "完成"), action: onDone)
                     .buttonStyle(PrimaryButtonStyle())
@@ -197,6 +201,7 @@ struct PairingView: View {
             } else {
                 Button(String(localized: "配对")) { flow.run(link, model: model) }
                     .buttonStyle(PrimaryButtonStyle())
+                    .listRowSeparator(.hidden)
                     .disabled(flow.phase == .running)
                     .listRowBackground(Color.clear)
                 Button(String(localized: "换一个链接")) {
