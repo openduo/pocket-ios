@@ -105,6 +105,7 @@ struct PocketApp: App {
             model.setActive(p == .active)
             // The network may have changed while the app was suspended.
             if p == .active { Tailnet.shared.rebind() }
+            if p == .active { AppLog.shared.prune() }
             if p == .active { PocketEngine.shared.appBecameActive() }
             if p == .active { AmbientController.shared.appBecameActive() }
             // No camera outside the front: sight pauses when the app leaves it.

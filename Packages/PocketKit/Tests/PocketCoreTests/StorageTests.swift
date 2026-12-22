@@ -24,4 +24,22 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(try URL(fileURLWithPath: state.path).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
         XCTAssertTrue(FileManager.default.fileExists(atPath: state.appendingPathComponent("key").path))
     }
+
+    func testLogsOlderThanTheRetentionAreRemoved() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let day: TimeInterval = 86_400
+        func file(_ name: String, daysAgo: Double) throws {
+            let u = dir.appendingPathComponent(name)
+            try Data("x".utf8).write(to: u)
+            try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-daysAgo * day)], ofItemAtPath: u.path)
+        }
+        try file("pocket-old.jsonl", daysAgo: 7.01)
+        try file("metrics-old.json", daysAgo: 30)
+        try file("pocket-week.jsonl", daysAgo: 6.99)
+        try file("pocket-now.jsonl", daysAgo: 0)
+        try file("note.txt", daysAgo: 30)   // not a log: the user can put files here
+        LogRetention.prune(dir, now: now)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted(),
+                       ["note.txt", "pocket-now.jsonl", "pocket-week.jsonl"])
+    }
 }

@@ -78,6 +78,7 @@ probes on an iPhone XS Max and the Passport during development.
 | `ConversationStore.historyScanDays` | 14 days | fixed, **no data** | days probed backwards per "load earlier" before showing 「N 天没有记录 · 继续找」; each probe is one small `GET /api/imlog` |
 | Working bubble after a reconnect | `ready.turn` | channel | the open turn (or none) arrives with `ready`; the channel also repeats `turn thinking` every 2 s while the brain works (`bridge.turn_thinking_interval_ms`); no app timer |
 | Catch-up on connect | rows after the stored cursor (`since`) | derived | without a cursor (new room), the newest cached day through today by date; a fetched day replaces its file (server authority); no count constant |
+| `LogRetention.days` | 7 days since the last write | fixed, named, **user decision** | long enough to cover a report about the past week; checked at launch and when the app comes to the front. The tsnet log is apart: one file, only while its switch is on |
 | Cache retention | everything | — | decision Q13 |
 | `ThreadBuilder.separatorGap` | 10 min | display | design §4.3 |
 | `ThreadBuilder.heardRunVisible` | 3 rows | display | decision Q6: runs longer than 3 fold |

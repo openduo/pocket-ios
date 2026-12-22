@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-Apache-2.0
 
 import Foundation
+import PocketCore
 import UIKit
 
 /// Append-only JSONL event log, one file per launch, in Documents/logs (exported from the
@@ -24,6 +25,13 @@ final class AppLog: @unchecked Sendable {
         url = directory.appendingPathComponent("pocket-\(f.string(from: Date())).jsonl")
         FileManager.default.createFile(atPath: url.path, contents: nil)
         handle = try? FileHandle(forWritingTo: url)
+        prune()
+    }
+
+    /// Removes the log files past `LogRetention.days`: at launch, and when the app comes to the
+    /// front, since a process can live for days.
+    func prune() {
+        queue.async { [directory] in LogRetention.prune(directory) }
     }
 
     func log(_ event: String, _ fields: [String: Any] = [:]) {
