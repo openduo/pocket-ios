@@ -83,7 +83,7 @@ targets:
         NSBluetoothAlwaysUsageDescription: 多多随身通过蓝牙连接 Passport，接收按键录音并显示回复。
         NSMicrophoneUsageDescription: 按住说话、录像和环境模式需要使用麦克风。
         NSCameraUsageDescription: 在对话中拍照和录像、扫描配对二维码，以及在环境模式下让多多看你和房间里的情况，需要使用摄像头。画面只发到你设置的多多频道。
-        NSPhotoLibraryUsageDescription: 在对话中上传图片需要访问照片。
+        NSPhotoLibraryUsageDescription: 在对话中上传图片和视频需要访问照片。
         # Saving a shared image from the share sheet: add-only access.
         NSPhotoLibraryAddUsageDescription: 把你分享的图片存到相册，只添加，不读取其他照片。
         NSLocationWhenInUseUsageDescription: 在对话中发送位置时，用定位把地图移到你所在的地方；也用于设置里的「让多多知道我到了哪」。

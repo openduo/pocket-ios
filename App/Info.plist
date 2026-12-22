@@ -54,7 +54,7 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>把你分享的图片存到相册，只添加，不读取其他照片。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>在对话中上传图片需要访问照片。</string>
+	<string>在对话中上传图片和视频需要访问照片。</string>
 	<key>PocketAppGroup</key>
 	<string>group.$(POCKET_BUNDLE_ID)</string>
 	<key>UIBackgroundModes</key>

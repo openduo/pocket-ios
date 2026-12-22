@@ -104,7 +104,9 @@ extension AppModel {
             case .uploaded(let a):
                 chips[j].state = .uploaded(a)
                 // The thread shows it from here instead of downloading it back.
-                if let file = chips[j].file { await AttachmentCache.shared.keep(file, as: a) }
+                await AttachmentCache.shared.keep(file, as: a)
+                // Still there when the cache had it already; the chip may be gone by now.
+                DraftFiles.remove(file)
                 if let k = chips.firstIndex(where: { $0.id == id }) { dropFile(k) }
             case .tooLarge(let limit):
                 chips[j].state = .failed(UploadPolicy.limitText(limit))

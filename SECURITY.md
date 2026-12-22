@@ -35,7 +35,8 @@ vulnerability). Do not open a public issue for a vulnerability.
 
 ## Data on the phone
 
-- Settings (channel host, port, room) are in UserDefaults.
+- Settings (channel host, port, room), the text of the latest answer, and which sessions were opened
+  and when they were last active are in UserDefaults.
 - The device token and the push key are in the Keychain, readable after the first unlock and never
   moved to another device. iOS keeps Keychain items when an app is deleted; revoke the device on the
   channel to end their use.
@@ -46,6 +47,10 @@ vulnerability). Do not open a public issue for a vulnerability.
   share them, and removed after 7 days. They can name the channel host and the room; they hold no
   message text and no credentials. The Tailscale log is written only while its switch in Settings is
   on, and deleted when it is turned off.
+- Attachments you sent or opened are cached in `Library/Caches/attachments`. iOS may delete them and
+  does not back them up.
+- A file shared to the app waits in its App Group container until the app is next opened; an
+  incomplete one is removed after a day.
 - Attachments of an unsent draft are in the app's temporary directory until they are uploaded.
 - Images made to share a message are in the app's temporary directory until the next launch.
 - Audio: a phone voice note waiting to be sent is kept in the outbox (Opus packets) until it is

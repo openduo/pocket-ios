@@ -150,13 +150,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sending pictures in the chat needs access to your photos."
+            "value": "Sending pictures and videos in the chat needs access to your photos."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在对话中上传图片需要访问照片。"
+            "value": "在对话中上传图片和视频需要访问照片。"
           }
         }
       }

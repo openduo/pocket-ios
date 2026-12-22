@@ -9,10 +9,10 @@ service for this app, the push relay described below, and it cannot read your me
 
 | Data | Where it goes | Why |
 |---|---|---|
-| Messages, voice recordings, photos and files you send | Only to the DuoDuo channel you configure, over your own Tailscale network | So your assistant can answer |
+| Messages, voice recordings, photos, videos and files you send. A photo, video or file can hold other details, such as where it was taken, and these are sent with it | Only to the DuoDuo channel you configure, over your own Tailscale network | So your assistant can answer |
 | Microphone audio in ambient mode | Only to that channel, while ambient mode is on | Ambient conversation |
 | Camera video in ambient mode | Only to that channel, while ambient mode is on, the app is in front, the room asks for it, and the phone stands (half-folded, or closed on its side on a stand) or you turned 摄像头 (Camera) on. The phone keeps no recording | So your assistant can see you and the room |
-| The name of a place you arrived at (for example a building and its district and city), the arrival time, and the previous such place | Only to that channel, with your next message or ambient session, and only if you turned on 让多多知道我到了哪 (Let DuoDuo know where I've arrived) in Settings; off by default. Coordinates are never sent | So your assistant knows roughly where you are |
+| The name of a place you arrived at (for example a building and its district and city), the arrival time, and the previous such place | Only to that channel, with your next message or ambient session, and only if you turned on 让多多知道我到了哪 (Let DuoDuo know where I've arrived) in Settings; off by default. This feature never sends coordinates | So your assistant knows roughly where you are |
 | Tailscale sign-in and device identity | Tailscale, under Tailscale's own privacy policy | To join your tailnet |
 | The phone's Apple push address (device token) | The OpenDuo push relay, and through it Apple Push Notification service, only when your channel offers push | So DuoDuo's answers reach you while the app is not running |
 
@@ -35,11 +35,12 @@ your channel it is encrypted with a key made on your phone and shared only with 
 ## What stays on the phone
 
 The conversation cache, settings, Passport pairing and diagnostic logs are kept on the device. The app
-sends none of them anywhere; logs leave it when you share them yourself. Logs are deleted after 7
-days.
+sends none of them anywhere; logs, and a message you share as text or an image, leave it only when
+you share them yourself. Logs are deleted after 7 days.
 
 If you back up the phone to iCloud or a computer, the backup includes the settings (with the last
-places you arrived at, if you turned that on), the Passport pairing and the logs. It does not include
+places you arrived at, if you turned that on), the text of the latest answer, which sessions you
+opened and when they were last active, the Passport pairing and the logs. It does not include
 the conversation cache or the Tailscale sign-in: on a new phone you sign in to Tailscale and pair
 again, and the conversation loads from your channel.
 
@@ -88,10 +89,10 @@ Questions: <https://github.com/openduo/pocket-ios/issues>
 
 | 数据 | 去向 | 用途 |
 |---|---|---|
-| 你发送的消息、录音、照片和文件 | 只发到你设置的多多频道，经过你自己的 Tailscale 网络 | 让你的助手回答 |
+| 你发送的消息、录音、照片、视频和文件。照片、视频和文件里可能带有拍摄地点等信息，会一起发送 | 只发到你设置的多多频道，经过你自己的 Tailscale 网络 | 让你的助手回答 |
 | 环境模式下的麦克风声音 | 只在环境模式开启时发到这个频道 | 环境模式对话 |
 | 环境模式下的摄像头画面 | 只发到这个频道；只在环境模式开启、App 在前台、房间请求画面，并且手机立着（半折，或合上侧放在支架上）或你打开了「摄像头」时发送。手机不保存录像 | 让你的助手看到你和房间里的情况 |
-| 你到达的地点名称（例如一栋楼和它所在的区、城市）、到达时间，以及上一个这样的地点 | 只在你在设置里打开「让多多知道我到了哪」后（默认关闭），随你的下一条消息或环境模式会话发到这个频道；从不发送坐标 | 让你的助手大致知道你在哪 |
+| 你到达的地点名称（例如一栋楼和它所在的区、城市）、到达时间，以及上一个这样的地点 | 只在你在设置里打开「让多多知道我到了哪」后（默认关闭），随你的下一条消息或环境模式会话发到这个频道；这项功能从不发送坐标 | 让你的助手大致知道你在哪 |
 | Tailscale 登录和设备身份 | Tailscale，适用 Tailscale 自己的隐私政策 | 加入你的 tailnet |
 | 手机的 Apple 推送地址（device token） | OpenDuo 推送中转，再经它到 Apple 推送服务；只在你的频道提供推送时 | App 没在运行时也能收到多多的回答 |
 
@@ -108,9 +109,9 @@ App 没在运行时，你的频道经 OpenDuo 推送中转（pocket-push.openduo
 
 ## 留在手机上的数据
 
-对话缓存、设置、Passport 配对和诊断日志保存在手机上，App 不会把它们发到任何地方；只有你主动分享时，日志才会离开手机。日志保留 7 天，过期自动删除。
+对话缓存、设置、Passport 配对和诊断日志保存在手机上，App 不会把它们发到任何地方；只有你主动分享时，日志，以及分享成文字或图片的消息，才会离开手机。日志保留 7 天，过期自动删除。
 
-如果你把手机备份到 iCloud 或电脑，备份里包含设置（如果打开了「让多多知道我到了哪」，也包括最近到达的地点）、Passport 配对和日志，不包含对话缓存和 Tailscale 登录信息。换新手机后，需要重新登录 Tailscale 并重新配对，对话记录会从你的频道重新下载。
+如果你把手机备份到 iCloud 或电脑，备份里包含设置（如果打开了「让多多知道我到了哪」，也包括最近到达的地点）、最新一条回答的文字、你打开过哪些会话及其最近活动时间、Passport 配对和日志，不包含对话缓存和 Tailscale 登录信息。换新手机后，需要重新登录 Tailscale 并重新配对，对话记录会从你的频道重新下载。
 
 删除 App 会删除以上全部数据，但凭证除外：iOS 会把设备令牌和推送密钥留在手机的钥匙串里。要取消这部手机的访问权限，请在你的频道上撤销这台设备，并在 Tailscale 管理后台移除节点 duoduo-pocket。
 
@@ -118,10 +119,10 @@ App 没在运行时，你的频道经 OpenDuo 推送中转（pocket-push.openduo
 
 ## 权限
 
-- 麦克风：按住说话和环境模式。
+- 麦克风：按住说话、环境模式，以及录制要添加的视频时的声音。
 - 蓝牙：可选配件 Passport。
-- 相机：拍照添加到对话、扫描配对二维码，以及上面说的环境模式摄像头画面。
-- 照片：只在你添加图片时使用。
+- 相机：拍照或录像添加到对话、扫描配对二维码，以及上面说的环境模式摄像头画面。
+- 照片：只在你添加图片或视频时使用。把分享的图片存到相册时，iOS 会请求添加权限；这个权限不能读取其他照片。
 - 使用 App 期间的定位：在对话中发送位置时把地图移到你所在的地方。
 - 始终定位：只用于「让多多知道我到了哪」（默认关闭）。iOS 在你到达某处并停留时通知 App；手机用 Apple 的地图服务把这个位置换成地名，只保存地名、所在区域和到达时间。关闭这个设置会停止使用定位并删除保存的地点。
 - 本地网络：Tailscale 节点寻找到你自己设备的直连路径。
