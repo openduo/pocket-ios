@@ -19,7 +19,10 @@ enum DraftFiles {
         if let url { try? FileManager.default.removeItem(at: url) }
     }
 
-    static func size(_ url: URL) -> Int? { (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize }
+    /// Read from the file system each time: a URL keeps the resource values it has read before.
+    static func size(_ url: URL) -> Int? {
+        ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue
+    }
 
     /// A new path in the directory, with the extension that names the file's type.
     static func newURL(_ ext: String) throws -> URL {
@@ -56,7 +59,7 @@ enum DraftFiles {
     /// Brings one attachment into the directory. Its size is compared with the channel's limit
     /// first; an image the channel cannot show is not sent as it is, so there the JPEG made from
     /// it is what counts. Blocking.
-    static func take(_ source: Source, name: String, type: UTType?, convert: Bool, state: RoomState?) -> Outcome {
+    static func take(_ source: Source, name: String, type: UTType?, convert: Bool, state: RoomState?) async -> Outcome {
         let mime = type?.preferredMIMEType ?? "application/octet-stream"
         let isImage = type?.conforms(to: .image) == true
         do {
@@ -81,18 +84,18 @@ enum DraftFiles {
                 if mine { remove(from) }
                 from = try newURL("jpg")
                 try jpeg.write(to: from)
-                return checked(from, (name as NSString).deletingPathExtension + ".jpg", "image/jpeg", state, isImage: true)
+                return await checked(from, (name as NSString).deletingPathExtension + ".jpg", "image/jpeg", state)
             }
             guard let size = size(from) else { return .unreadable }
-            let verdict = UploadPolicy.check(size: size, state: state)
+            let verdict = verdict(size, mime, state)
             guard verdict == .ok else {
                 if mine { remove(from) }
                 return .refused(name: name, mime: mime, size: size, verdict)
             }
-            if case .data = source { return checked(from, name, mime, state, isImage: isImage) }
+            if case .data = source { return await checked(from, name, mime, state) }
             let to = try newURL(from.pathExtension)
             if mine { try FileManager.default.moveItem(at: from, to: to) } else { try FileManager.default.copyItem(at: from, to: to) }
-            return checked(to, name, mime, state, isImage: isImage)
+            return await checked(to, name, mime, state)
         } catch {
             AppLog.shared.log("attachment_error", ["err": (error as NSError).domain, "code": (error as NSError).code])
             return .unreadable
@@ -100,14 +103,23 @@ enum DraftFiles {
     }
 
     /// `file` is in the directory; it is dropped again when it is over the limit.
-    private static func checked(_ file: URL, _ name: String, _ mime: String, _ state: RoomState?, isImage: Bool) -> Outcome {
+    private static func checked(_ file: URL, _ name: String, _ mime: String, _ state: RoomState?) async -> Outcome {
         guard let size = size(file) else { return .unreadable }
-        let verdict = UploadPolicy.check(size: size, state: state)
+        let verdict = verdict(size, mime, state)
         guard verdict == .ok else {
             remove(file)
             return .refused(name: name, mime: mime, size: size, verdict)
         }
-        return .ready(file: file, name: name, mime: mime, size: size,
-                      thumbnail: isImage ? downsampled(file, maxPixel: thumbnailPixels) : nil)
+        let thumbnail = mime.hasPrefix("image/") ? downsampled(file, maxPixel: thumbnailPixels)
+            : mime.hasPrefix("video/") ? await VideoFit.poster(file, maxPixel: thumbnailPixels)?.image : nil
+        return .ready(file: file, name: name, mime: mime, size: size, thumbnail: thumbnail)
+    }
+
+    /// The channel's limit for the file as it is. A video over it comes in anyway: it is made
+    /// smaller before it is uploaded (`VideoFit`).
+    private static func verdict(_ size: Int, _ mime: String, _ state: RoomState?) -> UploadPolicy.Verdict {
+        let v = UploadPolicy.check(size: size, state: state)
+        if case .tooLarge = v, mime.hasPrefix("video/") { return .ok }
+        return v
     }
 }

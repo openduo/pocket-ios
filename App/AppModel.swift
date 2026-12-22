@@ -11,6 +11,8 @@ struct DraftChip: Identifiable, Equatable {
     enum State: Equatable {
         /// On disk until the room's state names the size limit.
         case waiting
+        /// A video over the limit is being made smaller; 0…1.
+        case shrinking(Double)
         case uploading
         case uploaded(ChannelAttachment)
         case failed(String)
@@ -26,6 +28,10 @@ struct DraftChip: Identifiable, Equatable {
     var state = State.waiting
     /// The upload under way.
     var request: StreamRequest?
+    /// The video export under way.
+    var export: Task<Void, Never>?
+
+    var isVideo: Bool { mime.hasPrefix("video/") }
 
     static func == (a: DraftChip, b: DraftChip) -> Bool { a.id == b.id && a.state == b.state }
 }
@@ -104,6 +110,7 @@ final class AppModel: ObservableObject {
         #endif
         // What a previous process left.
         DraftFiles.removeAll()
+        ShareFiles.removeAll()
         DeviceCredentials.shared.onChange = { [weak self] in
             Task { @MainActor in self?.needsPairing = DeviceCredentials.shared.unauthorized }
         }

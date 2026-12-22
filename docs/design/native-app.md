@@ -135,7 +135,7 @@ appeared there.
 - Date separators per day; time stamps when more than 10 min pass between rows (display only).
 - Delivery meta under my last row: 发送中 → 已送达 (202 accepted; the row whose `utt_id` is the
   message id replaces the pending row).
-- Long press on a bubble: Copy, Share; on 多多's bubble also Reply and 朗读 (read aloud, §7.7); on
+- Long press on a bubble: Copy, 分享为图片, 分享文字 (§4.5.1); on 多多's bubble also Reply and 朗读 (read aloud, §7.7); on
   my failed row also Retry and Delete draft.
 - Links and phone numbers are detected (`AttributedString` + data detectors). No markdown rendering in
   v1 (the room prompt asks for no markdown); Q10.
@@ -195,7 +195,8 @@ message delivered ──▶ working bubble "收到了"        (turn received, me
   draft is kept but neither shown nor sent while in hold-to-talk mode. While ambient mode is on the
   composer shows text input only (the toggle is hidden, the hold bar off): the room already hears
   the phone. The stored mode returns when ambient mode ends.
-- `+` menu: 照片 (PHPicker, multi-select), 拍照 (camera), 文件 (document picker), 位置 (map).
+- `+` menu: 照片和视频 (PHPicker, multi-select), 拍照或录像 (camera; photos only in ambient mode, whose
+  microphone a recording would take), 文件 (document picker), 位置 (map).
 - 位置 opens a map on the current location (when-in-use permission; a denied permission leaves the
   map draggable). The pin is the map's centre; dragging the map or a search (`MKLocalSearch` over
   the visible region) moves it. 使用这个位置 inserts one line into the draft, so no wire field is
@@ -215,13 +216,23 @@ message delivered ──▶ working bubble "收到了"        (turn received, me
   the chip turns attention: "文件太大（上限 N MB）".
 - Until the room's state is known (a share opened offline) the chip shows 连上后上传; when the state
   arrives it is checked against the limit and uploaded.
-- ✕ ends the upload under way.
+- A video over the limit is made smaller first: the chip shows 压缩中 N%, then uploads the MP4,
+  without the place it was taken. The size comes from the channel's limit (`VideoFit`,
+  docs/constants.md). A video too long to fit is refused before anything is uploaded:
+  视频太长，压缩后也放不下. iOS stops an export when the app leaves the screen; the chip then shows
+  压缩失败 · 轻点重试.
+- ✕ ends the compression or the upload under way.
 - An upload or download lasts as long as the link needs and fails when nothing moves for
   `uploadDeadline`. After the user leaves the app an upload goes on while iOS grants background time;
   when that runs out the chip shows 上传失败 · 轻点重试. A retry uploads the file again; the message
   itself is sent only by the user's tap, once every chip is uploaded.
 - Images in the thread load via `GET /api/attachment?sha256&mime&name` (immutable, cached on disk);
-  tap opens a full-screen viewer with share. Files open in Quick Look after download.
+  tap opens a full-screen viewer with share. Files open in Quick Look after download. The cache keeps
+  each file under its original name, which is the name another app receives.
+- A video shows its first frame, its length and a play mark; tap plays it full screen. The channel
+  serves an attachment whole, without `Range`, so the app downloads a video before it can show
+  the frame. A sent video is kept from the upload and not downloaded. A video iOS cannot play is
+  shown as a file.
 - Files 多多 sends: the brain queues them in-turn (`QueueOutboundAttachment`); the daemon puts them on
   the outbox record as `payload.attachments: {path, mime}[]`. The channel fetches each once
   (`channel.file.download`), files it under the room's `attachments/<sha256>` beside uploads, and
@@ -229,6 +240,19 @@ message delivered ──▶ working bubble "收到了"        (turn received, me
   (live `row`, then history). A file the channel could not fetch keeps its name without
   `sha256` and shows as a disabled card. These rows stay out of the judge's and the brain's room
   context.
+
+#### 4.5.1 Sharing a message
+
+- 分享为图片 sets the message as a printed page: light paper in either appearance, the Markdown
+  rendered, the mark and 多多 small at the foot. It carries no host, room, session or date. The user
+  sees the images before the system share sheet opens.
+- 带上我的提问 adds the question the message answers. It is off at first: the image leaves the phone,
+  and the question is the user's own words.
+- Nothing is left out. A message taller than one image continues on the next, numbered at the foot.
+  A table too wide for the page wraps its cells, or becomes one record per row.
+- 分享文字 is separate because WeChat is reported to refuse a share that has text in it, alone or
+  beside an image.
+- Images, Markdown, PDF and other files are shared as files.
 
 ### 4.6 Hold-to-talk (screens `hold-record`, `hold-cancel`, `voice-states`)
 
@@ -647,10 +671,11 @@ App/
 │             AudioIO · HoldTiming
 ├── Device/   PassportLink (BLE central)
 ├── Net/      Tailnet (tsnet, the /live socket) · ChannelClient (typed calls for section 6)
-├── Support/  Settings · AppLog · AmbientNotice (the interruption notice) · Demo (Debug fixtures
-│             and probes)
+├── Share/    TextImage · PaperView · ShareTextSheet (a message as an image, §4.5.1)
+├── Support/  Settings · AppLog · AmbientNotice (the interruption notice) · VideoFit · Demo (Debug
+│             fixtures and probes)
 └── Views/    ConversationView · ThreadView · Composer · AmbientView · PassportSheet ·
-              SettingsView · OnboardingView · AttachmentViews · Theme
+              SettingsView · OnboardingView · AttachmentViews · VideoPlayback · Theme
 Packages/PocketKit/   PocketCore (link codec, edge state machine, thread, cache, outbox) ·
                       PocketOpus
 ```

@@ -52,10 +52,11 @@ when you exit.
 
 ## Permissions
 
-- Microphone: hold-to-talk and ambient mode.
+- Microphone: hold-to-talk, ambient mode, and the sound of a video you record to attach.
 - Bluetooth: the optional Passport accessory.
-- Camera: taking a photo to attach, scanning a pairing QR code, and the ambient-mode video above.
-- Photos: only when you attach a picture.
+- Camera: taking a photo or a video to attach, scanning a pairing QR code, and the ambient-mode video above.
+- Photos: only when you attach a picture or a video. When you save a shared image to your photos, iOS
+  asks for permission to add it; that permission cannot read your other photos.
 - Location, while using the app: centring the map when you send a location in the chat.
 - Location, always: only for 让多多知道我到了哪 (off by default). iOS tells the app when you have
   arrived somewhere and stayed; the phone turns the spot into a place name with Apple's map

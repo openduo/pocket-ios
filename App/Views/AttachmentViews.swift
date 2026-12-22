@@ -6,14 +6,19 @@ import PocketCore
 import QuickLook
 import SwiftUI
 
-/// Attachments by content key. The channel serves them immutable (`Cache-Control: immutable`), so
-/// a file on disk never needs revalidation.
+/// Attachments by content key, each in a directory of its own under its original name: the name is
+/// what Quick Look shows and what another app receives when the file is shared. The channel serves
+/// them immutable (`Cache-Control: immutable`), so a file on disk never needs revalidation.
 actor AttachmentCache {
     static let shared = AttachmentCache()
     private let dir: URL = {
         let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("attachments", isDirectory: true)
-        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        // Files an earlier version kept under their content key.
+        for u in (try? FileManager.default.contentsOfDirectory(at: d, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        where (try? u.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == false {
+            try? FileManager.default.removeItem(at: u)
+        }
         return d
     }()
     private var inflight: [String: Task<URL, Error>] = [:]
@@ -21,18 +26,43 @@ actor AttachmentCache {
     /// Local file for the attachment, downloading it once.
     func file(_ a: ChannelAttachment, settings: ChannelSettings) async throws -> URL {
         guard let sha = a.sha256 else { throw ChannelError.http(404, "no sha256") }
-        let ext = (a.name as NSString).pathExtension
-        let url = dir.appendingPathComponent(ext.isEmpty ? sha : "\(sha).\(ext)")
+        let url = location(a, sha)
         if FileManager.default.fileExists(atPath: url.path) { return url }
         if let t = inflight[sha] { return try await t.value }
         let t = Task<URL, Error> {
             let data = try await ChannelClient(settings: settings, tuning: PocketTuning.load()).attachment(a)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)
             return url
         }
         inflight[sha] = t
         defer { inflight[sha] = nil }
         return try await t.value
+    }
+
+    /// Takes over the file that was just uploaded as `a`.
+    func keep(_ file: URL, as a: ChannelAttachment) {
+        guard let sha = a.sha256 else { return }
+        let url = location(a, sha)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.moveItem(at: file, to: url)
+    }
+
+    private func location(_ a: ChannelAttachment, _ sha: String) -> URL {
+        dir.appendingPathComponent(sha, isDirectory: true).appendingPathComponent(a.fileName)
+    }
+}
+
+/// The play mark over a video's poster.
+struct PlayMark: View {
+    var size: CGFloat
+    var body: some View {
+        Image(systemName: "play.fill")
+            .font(.system(size: size * 0.42))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(.black.opacity(0.5)))
+            .accessibilityHidden(true)
     }
 }
 
@@ -55,13 +85,50 @@ struct AttachmentView: View {
     @State private var failed = false
     @State private var viewing = false
     @State private var previewing: URL?
+    /// Length of a video whose poster loaded.
+    @State private var durationMs: Int?
 
     /// Thread thumbnail width in points.
     private let width: CGFloat = 220
 
     var body: some View {
         Group {
-            if attachment.isInlineImage, attachment.sha256 != nil {
+            // A video the system cannot play is shown as a file.
+            if attachment.isVideo, attachment.sha256 != nil, !(failed && file != nil) {
+                ZStack {
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                        PlayMark(size: 48)
+                    } else {
+                        Palette.theirsFill
+                        if failed {
+                            VStack(spacing: 6) {
+                                Image(systemName: "video")
+                                Text(String(localized: "打不开 · 轻点重试")).font(.caption2)
+                            }
+                            .foregroundStyle(Palette.tertiary)
+                        } else { ProgressView() }
+                    }
+                }
+                .frame(width: width, height: imageHeight)
+                .overlay(alignment: .bottomTrailing) {
+                    if let durationMs {
+                        Text(durationText(durationMs)).font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(.black.opacity(0.5)))
+                            .padding(8)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if image != nil, let file { VideoPlayback.play(file, ambient: model.ambient.isOn) } else if failed { failed = false; Task { await loadVideo() } }
+                }
+                .task(id: attachment.sha256) { await loadVideo() }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(String(localized: "视频 \(attachment.name)") + (durationMs.map { "，" + durationText($0) } ?? ""))
+                .accessibilityAddTraits(.isButton)
+            } else if attachment.isInlineImage, attachment.sha256 != nil {
                 ZStack {
                     if let image {
                         Image(uiImage: image).resizable().scaledToFill()
@@ -72,6 +139,8 @@ struct AttachmentView: View {
                 }
                 .frame(width: width, height: imageHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                // Clipping does not clip touches: a tall image would take those of its neighbours.
+                .contentShape(Rectangle())
                 .onTapGesture { if image != nil { viewing = true } }
                 .task(id: attachment.sha256) { await loadImage() }
                 .fullScreenCover(isPresented: $viewing) {
@@ -129,6 +198,19 @@ struct AttachmentView: View {
             let px = width * UIScreen.main.scale * 1.4
             image = await Task.detached { downsampled(url, maxPixel: px) }.value
             failed = image == nil
+        } catch {
+            failed = true
+        }
+    }
+
+    private func loadVideo() async {
+        do {
+            let url = try await AttachmentCache.shared.file(attachment, settings: model.settings)
+            let poster = await VideoFit.poster(url, maxPixel: width * UIScreen.main.scale * 1.4)
+            file = url
+            image = poster?.image
+            durationMs = poster?.durationMs
+            failed = poster == nil
         } catch {
             failed = true
         }

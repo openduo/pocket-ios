@@ -7,7 +7,8 @@
 // message is accepted with 202; its row, `message cleaned` (voice), the turn and the answer
 // arrive on /live, the answer after -answer-delay. Rows carry a cursor (`seq`): /live?since=
 // replays the rows after it before `ready`, and /api/imlog?since= returns them without a socket.
-// POST /api/upload reads and hashes the body, up to -upload-max, and keeps nothing.
+// POST /api/upload takes a body up to -upload-max and keeps it in memory for GET /api/attachment; a
+// message's files come back in a row of DuoDuo's.
 //
 // Speech: the mock has no synthesis; it speaks with the packets of the last voice message it
 // received. It has no capture seat, so every socket opened with `audio=1` is a mouth (message
@@ -44,20 +45,28 @@ import (
 )
 
 type entry struct {
-	Seq         int64    `json:"seq"`
-	At          string   `json:"at"`
-	Kind        string   `json:"kind"`
-	Speaker     string   `json:"speaker,omitempty"`
-	Text        string   `json:"text"`
-	UttID       string   `json:"utt_id,omitempty"`
-	VoiceSource string   `json:"voice_source,omitempty"`
-	MessageIDs  []string `json:"message_ids,omitempty"`
-	Unspoken    bool     `json:"unspoken,omitempty"`
+	Seq         int64        `json:"seq"`
+	At          string       `json:"at"`
+	Kind        string       `json:"kind"`
+	Speaker     string       `json:"speaker,omitempty"`
+	Text        string       `json:"text"`
+	UttID       string       `json:"utt_id,omitempty"`
+	VoiceSource string       `json:"voice_source,omitempty"`
+	MessageIDs  []string     `json:"message_ids,omitempty"`
+	Unspoken    bool         `json:"unspoken,omitempty"`
+	Attachments []attachment `json:"attachments,omitempty"`
+}
+
+type attachment struct {
+	Name   string `json:"name"`
+	Mime   string `json:"mime"`
+	SHA256 string `json:"sha256"`
 }
 
 var (
 	mu       sync.Mutex
 	receipts = map[string][]byte{} // Idempotency-Key -> first 202 body
+	files    = map[string][]byte{} // sha256 -> uploaded file
 	imlog    []entry
 	lastSeq  int64
 	sockets  = map[*websocket.Conn]bool{} // value: opened with audio=1 (a mouth)
@@ -89,6 +98,7 @@ func main() {
 	})
 	http.HandleFunc("/api/messages", message)
 	http.HandleFunc("/api/upload", upload)
+	http.HandleFunc("/api/attachment", download)
 	http.HandleFunc("/api/speech", speech)
 	gone := func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 410, map[string]string{"error": "update_required", "replacement": "/api/messages"})
@@ -149,16 +159,33 @@ func upload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 413, map[string]string{"error": "body too large"})
 		return
 	}
-	h := sha256.New()
 	start := time.Now()
-	n, err := io.Copy(h, r.Body)
+	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		log.Printf("upload cut after %d bytes: %v", n, err)
+		log.Printf("upload cut after %d bytes: %v", len(body), err)
 		return
 	}
-	name, sha := r.URL.Query().Get("name"), hex.EncodeToString(h.Sum(nil))
-	log.Printf("upload %s bytes=%d sha256=%s in %s", name, n, sha, time.Since(start).Round(time.Millisecond))
+	sum := sha256.Sum256(body)
+	name, sha := r.URL.Query().Get("name"), hex.EncodeToString(sum[:])
+	mu.Lock()
+	files[sha] = body
+	mu.Unlock()
+	log.Printf("upload %s bytes=%d sha256=%s in %s", name, len(body), sha, time.Since(start).Round(time.Millisecond))
 	writeJSON(w, 200, map[string]string{"name": name, "mime": r.Header.Get("Content-Type"), "sha256": sha, "path": "/mock/" + sha})
+}
+
+// download is GET /api/attachment: an uploaded file, whole, as the channel sends it.
+func download(w http.ResponseWriter, r *http.Request) {
+	mu.Lock()
+	body, ok := files[r.URL.Query().Get("sha256")]
+	mu.Unlock()
+	if !ok {
+		writeJSON(w, 404, map[string]string{"error": "attachment not found"})
+		return
+	}
+	log.Printf("download %s bytes=%d", r.URL.Query().Get("name"), len(body))
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Write(body)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -214,15 +241,19 @@ func message(w http.ResponseWriter, r *http.Request) {
 	switch r.Header.Get("Content-Type") {
 	case "application/json":
 		var m struct {
-			Text string `json:"text"`
+			Text        string       `json:"text"`
+			Attachments []attachment `json:"attachments"`
 		}
-		if json.Unmarshal(body, &m) != nil || strings.TrimSpace(m.Text) == "" {
+		if json.Unmarshal(body, &m) != nil || strings.TrimSpace(m.Text) == "" && len(m.Attachments) == 0 {
 			writeJSON(w, 400, map[string]string{"message_id": key, "error": "bad_body"})
 			return
 		}
 		accept(w, key)
 		go func() {
-			appendRow(entry{Kind: "typed", Text: m.Text, UttID: key})
+			appendRow(entry{Kind: "typed", Text: m.Text, UttID: key, Attachments: m.Attachments})
+			if len(m.Attachments) > 0 { // the files come back, as files DuoDuo sends
+				appendRow(entry{Kind: "answer", Speaker: "多多", Attachments: m.Attachments})
+			}
 			answer(key, "收到："+m.Text)
 		}()
 	case "application/vnd.ambient.opus-packets":

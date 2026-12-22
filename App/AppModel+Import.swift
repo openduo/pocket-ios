@@ -27,7 +27,7 @@ extension AppModel {
             for item in items {
                 let state = chat.room
                 let outcome = await Task.detached {
-                    DraftFiles.take(item.source, name: item.name, type: item.type, convert: item.convert, state: state)
+                    await DraftFiles.take(item.source, name: item.name, type: item.type, convert: item.convert, state: state)
                 }.value
                 switch outcome {
                 case .ready(let file, let name, let mime, let size, let thumbnail):
@@ -80,6 +80,9 @@ extension AppModel {
             chips[i].state = .waiting
             return
         }
+        if chips[i].isVideo, case .tooLarge(let limit) = UploadPolicy.check(size: chips[i].size, state: state) {
+            return shrink(id, file, limit: limit)
+        }
         let request = StreamRequest()
         // Leaving the app does not end the upload while iOS grants time. When that runs out the
         // upload fails, so the chip offers a retry instead of a transfer frozen half way.
@@ -97,7 +100,9 @@ extension AppModel {
             switch outcome {
             case .uploaded(let a):
                 chips[j].state = .uploaded(a)
-                dropFile(j)
+                // The thread shows it from here instead of downloading it back.
+                if let file = chips[j].file { await AttachmentCache.shared.keep(file, as: a) }
+                if let k = chips.firstIndex(where: { $0.id == id }) { dropFile(k) }
             case .tooLarge(let limit):
                 chips[j].state = .failed(UploadPolicy.limitText(limit))
                 dropFile(j)
@@ -112,6 +117,48 @@ extension AppModel {
         }
     }
 
+    /// Makes a video fit the limit, then uploads it. It can be cancelled like an upload. iOS stops
+    /// an export when the app leaves the screen; the chip then offers a retry.
+    private func shrink(_ id: UUID, _ file: URL, limit: Int) {
+        guard let i = chips.firstIndex(where: { $0.id == id }), let to = try? DraftFiles.newURL("mp4") else { return }
+        chips[i].state = .shrinking(0)
+        chips[i].export = Task {
+            var failure: String?
+            do {
+                try await VideoFit.shrink(file, to: to, limit: limit) { p in
+                    Task { @MainActor in
+                        guard let j = self.chips.firstIndex(where: { $0.id == id }),
+                              case .shrinking = self.chips[j].state else { return }
+                        self.chips[j].state = .shrinking(p)
+                    }
+                }
+            } catch is CancellationError {
+                return DraftFiles.remove(to)
+            } catch VideoFit.Failure.tooLong {
+                failure = String(localized: "视频太长，压缩后也放不下")
+            } catch {
+                AppLog.shared.log("video_shrink_error", ["err": "\(error)"])
+                failure = String(localized: "压缩失败 · 轻点重试")
+            }
+            guard let j = chips.firstIndex(where: { $0.id == id }) else { return DraftFiles.remove(to) }
+            chips[j].export = nil
+            if let failure {
+                DraftFiles.remove(to)
+                chips[j].state = .failed(failure)
+                Haptics.warn()
+                return
+            }
+            let size = DraftFiles.size(to) ?? 0
+            AppLog.shared.log("video_shrunk", ["from": chips[j].size, "to": size])
+            DraftFiles.remove(file)
+            chips[j].file = to
+            chips[j].size = size
+            chips[j].mime = "video/mp4"
+            chips[j].name = (chips[j].name as NSString).deletingPathExtension + ".mp4"
+            upload(id)
+        }
+    }
+
     /// The room's state arrived: the chips that waited for its limit go out.
     func uploadWaiting() {
         for c in chips where c.state == .waiting { upload(c.id) }
@@ -122,6 +169,7 @@ extension AppModel {
         guard let i = chips.firstIndex(where: { $0.id == id }) else { return }
         let chip = chips.remove(at: i)
         chip.request?.cancel()
+        chip.export?.cancel()
         DraftFiles.remove(chip.file)
     }
 

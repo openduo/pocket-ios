@@ -78,6 +78,12 @@ probes on an iPhone XS Max and the Passport during development.
 | `ConversationStore.historyScanDays` | 14 days | fixed, **no data** | days probed backwards per "load earlier" before showing 「N 天没有记录 · 继续找」; each probe is one small `GET /api/imlog` |
 | Working bubble after a reconnect | `ready.turn` | channel | the open turn (or none) arrives with `ready`; the channel also repeats `turn thinking` every 2 s while the brain works (`bridge.turn_thinking_interval_ms`); no app timer |
 | Catch-up on connect | rows after the stored cursor (`since`) | derived | without a cursor (new room), the newest cached day through today by date; a fetched day replaces its file (server authority); no count constant |
+| `VideoFit` sizes | 1080p, 720p, 540p, 480p, then the system's medium quality (568 × 320) | the system's export presets | a video over the upload limit is re-encoded with the limit as `fileLengthLimit`. It gets the largest size that keeps the bytes per pixel the system itself gives its medium quality (`estimatedOutputFileLengthInBytes`). A video that does not fit at medium quality is refused as too long before anything is uploaded: about 3.6 min at a 20 MiB limit. 568 × 320 is the measured output of `AVAssetExportPresetMediumQuality` for a 16:9 source |
+| `VideoFit` second pass | aims below the limit by twice the first miss, once per size | derived | the exporter may slightly exceed `fileLengthLimit` (AVAssetExportSession.h); misses measured in the simulator were 0.2 % |
+| `VideoFit` progress poll | 200 ms | display | the chip's percentage only |
+| `TextImage.width` / `scale` | 390 pt / 3 (1170 px) | fixed, **no data** from WeChat itself | a phone's width, so the text is at reading size on a phone; below the 1280 px to which WeChat is reported (reverse engineering, unofficial) to scale long images down |
+| `TextImage.maxPixelHeight` | 16384 px | fixed | the largest texture an iPhone's GPU takes; a longer message continues on the next image, cut between lines |
+| `PaperTable.wrappedColumns` | 4 | display, **no data** | a table too wide for the page wraps its cells up to this many columns, about 80 pt each; more columns are set as one record per row |
 | `LogRetention.days` | 7 days since the last write | fixed, named, **user decision** | long enough to cover a report about the past week; checked at launch and when the app comes to the front. The tsnet log is apart: one file, only while its switch is on |
 | Cache retention | everything | — | decision Q13 |
 | `ThreadBuilder.separatorGap` | 10 min | display | design §4.3 |

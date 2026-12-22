@@ -47,5 +47,6 @@ vulnerability). Do not open a public issue for a vulnerability.
   message text and no credentials. The Tailscale log is written only while its switch in Settings is
   on, and deleted when it is turned off.
 - Attachments of an unsent draft are in the app's temporary directory until they are uploaded.
+- Images made to share a message are in the app's temporary directory until the next launch.
 - Audio: a phone voice note waiting to be sent is kept in the outbox (Opus packets) until it is
   uploaded or cancelled. Passport presses and ambient audio are streamed and not stored.

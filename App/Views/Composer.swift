@@ -74,8 +74,8 @@ struct Composer: View {
                 }
 
                 Menu {
-                    Button { showPhotos = true } label: { Label(String(localized: "照片"), systemImage: "photo") }
-                    Button { showCamera = true } label: { Label(String(localized: "拍照"), systemImage: "camera") }
+                    Button { showPhotos = true } label: { Label(String(localized: "照片和视频"), systemImage: "photo") }
+                    Button { showCamera = true } label: { Label(model.ambient.isOn ? String(localized: "拍照") : String(localized: "拍照或录像"), systemImage: "camera") }
                         .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                     Button { showFiles = true } label: { Label(String(localized: "文件"), systemImage: "doc") }
                     Button { showLocation = true } label: { Label(String(localized: "位置"), systemImage: "location") }
@@ -86,7 +86,7 @@ struct Composer: View {
                         .frame(width: 38, height: 38)
                         .background(Circle().fill(Palette.chip))
                 }
-                .accessibilityLabel(String(localized: "添加照片、文件或位置"))
+                .accessibilityLabel(String(localized: "添加照片、视频、文件或位置"))
 
                 // In hold-to-talk mode only attachments can be sent; a hidden draft stays a draft.
                 if !model.chips.isEmpty || (!holdToTalk && !model.draftText.isEmpty) {
@@ -106,7 +106,7 @@ struct Composer: View {
         .onChange(of: model.quote) { _, q in if q != nil { focused = true } }
         // `.current`: the photo's own file. The picker's own JPEG would carry the photo's metadata along;
         // the one made here (`DraftFiles`) does not.
-        .photosPicker(isPresented: $showPhotos, selection: $photos, maxSelectionCount: nil, matching: .images,
+        .photosPicker(isPresented: $showPhotos, selection: $photos, maxSelectionCount: nil, matching: .any(of: [.images, .videos]),
                       preferredItemEncoding: .current)
         .onChange(of: photos) { _, items in
             photos = []
@@ -125,8 +125,13 @@ struct Composer: View {
             }
         }
         .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { image in
-                if let image, let d = image.jpegData(compressionQuality: Self.photoJPEGQuality) {
+            // A recording needs the microphone, which ambient mode holds.
+            CameraPicker(video: !model.ambient.isOn) { image, video in
+                if let video {
+                    let ext = video.pathExtension
+                    model.addImports([.init(source: .owned(video), name: String(localized: "录像-\(stamp()).\(ext)"),
+                                            type: UTType(filenameExtension: ext))])
+                } else if let image, let d = image.jpegData(compressionQuality: Self.photoJPEGQuality) {
                     model.addImports([.init(source: .data(d), name: String(localized: "拍照-\(stamp()).jpg"), type: .jpeg)])
                 }
             }
@@ -136,7 +141,7 @@ struct Composer: View {
 
     /// JPEG quality for photos the app converts (HEIC, camera): the channel renders JPEG inline but
     /// not HEIC (`INLINE_ATTACHMENT_MIME`). 0.9 is visually lossless for photos; chosen, no data.
-    static let photoJPEGQuality: CGFloat = 0.9
+    nonisolated static let photoJPEGQuality: CGFloat = 0.9
 
     private func stamp() -> String {
         let f = DateFormatter()
@@ -151,7 +156,8 @@ struct Composer: View {
             return
         }
         let type = UTType(filenameExtension: picked.file.pathExtension) ?? item.supportedContentTypes.first
-        let name = String(localized: "照片-\(stamp()).\(type?.preferredFilenameExtension ?? "jpg")")
+        let ext = type?.preferredFilenameExtension ?? "jpg"
+        let name = type?.conforms(to: .movie) == true ? String(localized: "视频-\(stamp()).\(ext)") : String(localized: "照片-\(stamp()).\(ext)")
         model.addImports([.init(source: .owned(picked.file), name: name, type: type)])
     }
 
@@ -162,17 +168,21 @@ struct Composer: View {
     }
 }
 
-/// A photo from the picker, received as a file.
+/// A photo or a video from the picker, received as a file.
 private struct PickedPhoto: Transferable {
     let file: URL
 
     static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(importedContentType: .image) { received in
-            // The received file is gone when this returns.
-            let to = try DraftFiles.newURL(received.file.pathExtension)
-            try FileManager.default.copyItem(at: received.file, to: to)
-            return PickedPhoto(file: to)
-        }
+        // A Live Photo offers both and is taken as its photo.
+        FileRepresentation(importedContentType: .image, importing: copy)
+        FileRepresentation(importedContentType: .movie, importing: copy)
+    }
+
+    @Sendable private static func copy(_ received: ReceivedTransferredFile) throws -> PickedPhoto {
+        // The received file is gone when this returns.
+        let to = try DraftFiles.newURL(received.file.pathExtension)
+        try FileManager.default.copyItem(at: received.file, to: to)
+        return PickedPhoto(file: to)
     }
 }
 
@@ -181,7 +191,7 @@ struct ChipsRow: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 ForEach(model.chips) { chip in
                     ChipView(chip: chip)
                 }
@@ -213,6 +223,13 @@ struct ChipView: View {
                 case .waiting:
                     Palette.cell.opacity(0.85)
                     Image(systemName: "clock").foregroundStyle(Palette.secondary)
+                case .shrinking(let p):
+                    Color.black.opacity(0.45)
+                    ZStack {
+                        Circle().stroke(.white.opacity(0.35), lineWidth: 3)
+                        Circle().trim(from: 0, to: p).stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 26, height: 26)
                 case .uploading:
                     Color.black.opacity(0.25)
                     ProgressView().tint(.white)
@@ -220,7 +237,7 @@ struct ChipView: View {
                     Palette.attentionFill.opacity(0.85)
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.attention)
                 case .uploaded:
-                    EmptyView()
+                    if chip.isVideo { PlayMark(size: 24) }
                 }
             }
             .frame(width: 64, height: 64)
@@ -242,6 +259,8 @@ struct ChipView: View {
                 Text(why).font(.caption2).foregroundStyle(Palette.attention).lineLimit(2).frame(width: 84)
             case .waiting:
                 Text(String(localized: "连上后上传")).font(.caption2).foregroundStyle(Palette.secondary).lineLimit(2).frame(width: 84)
+            case .shrinking(let p):
+                Text(String(localized: "压缩中 \(Int(p * 100))%")).font(.caption2.monospacedDigit()).foregroundStyle(Palette.secondary).frame(width: 84)
             case .uploading, .uploaded:
                 EmptyView()
             }
@@ -253,6 +272,7 @@ struct ChipView: View {
     private var a11y: String {
         switch chip.state {
         case .waiting: String(localized: "\(chip.name)，连上后上传")
+        case .shrinking: String(localized: "\(chip.name)，正在压缩")
         case .uploading: String(localized: "\(chip.name)，正在上传")
         case .uploaded: String(localized: "\(chip.name)，已上传")
         case .failed(let w): String(localized: "\(chip.name)，\(w)")
@@ -580,11 +600,18 @@ struct Waveform: View {
 
 /// Camera capture (UIKit; SwiftUI has no camera view).
 struct CameraPicker: UIViewControllerRepresentable {
-    var done: (UIImage?) -> Void
+    /// Offers recording beside the photo.
+    var video: Bool
+    /// A photo, a recording (a file of the app's own), or neither.
+    var done: (UIImage?, URL?) -> Void
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let p = UIImagePickerController()
         p.sourceType = .camera
+        if video {
+            p.mediaTypes = [UTType.image.identifier, UTType.movie.identifier]
+            p.videoQuality = .typeHigh
+        }
         p.delegate = context.coordinator
         return p
     }
@@ -593,16 +620,16 @@ struct CameraPicker: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(done: done) }
 
     final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let done: (UIImage?) -> Void
-        init(done: @escaping (UIImage?) -> Void) { self.done = done }
+        let done: (UIImage?, URL?) -> Void
+        init(done: @escaping (UIImage?, URL?) -> Void) { self.done = done }
 
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            done(info[.originalImage] as? UIImage)
+            done(info[.originalImage] as? UIImage, info[.mediaURL] as? URL)
             picker.dismiss(animated: true)
         }
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            done(nil)
+            done(nil, nil)
             picker.dismiss(animated: true)
         }
     }
