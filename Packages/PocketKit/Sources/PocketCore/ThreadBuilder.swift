@@ -43,6 +43,10 @@ public enum ThreadRow: Identifiable, Equatable, Sendable {
         public var attachments: [ChannelAttachment] = []
         /// The user's own words in the messages the turn answered; nil when the row names none.
         public var question: String?
+        /// The images that belong to this answer: its own, then those of the file rows right after it.
+        public var pictures: [ChannelAttachment] = []
+
+        var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
     public struct Folded: Equatable, Sendable {
@@ -256,7 +260,15 @@ public struct ThreadBuilder {
         for i in rows.indices {
             guard case .duoduo(var d) = rows[i] else { continue }
             let next = rows.indices.contains(i + 1) ? rows[i + 1] : nil
-            if case .duoduo = next { d.showTime = false; rows[i] = .duoduo(d) }
+            if case .duoduo = next { d.showTime = false }
+            // The channel records an answer first and the files sent with it as rows of their own.
+            if d.hasText {
+                d.pictures = d.attachments.filter(\.isInlineImage)
+                for case let .duoduo(files) in rows[(i + 1)...].prefix(while: { if case .duoduo(let n) = $0 { !n.hasText } else { false } }) {
+                    d.pictures += files.attachments.filter(\.isInlineImage)
+                }
+            }
+            rows[i] = .duoduo(d)
         }
         return rows
     }

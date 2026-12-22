@@ -82,7 +82,8 @@ probes on an iPhone XS Max and the Passport during development.
 | `VideoFit` second pass | aims below the limit by twice the first miss, once per size | derived | the exporter may slightly exceed `fileLengthLimit` (AVAssetExportSession.h); misses measured in the simulator were 0.2 % |
 | `VideoFit` progress poll | 200 ms | display | the chip's percentage only |
 | `TextImage.width` / `scale` | 390 pt / 3 (1170 px) | fixed, **no data** from WeChat itself | a phone's width, so the text is at reading size on a phone; below the 1280 px to which WeChat is reported (reverse engineering, unofficial) to scale long images down |
-| `TextImage.maxPixelHeight` | 16384 px | fixed | the largest texture an iPhone's GPU takes; a longer message continues on the next image, cut between lines |
+| `TextImage.maxPixelHeight` | 16384 px | fixed | the largest texture an iPhone's GPU takes; a longer message continues on the next image, broken between blocks (inside one only when it is taller than a page) |
+| `PaperView` type | body 17 pt, tables and the question 15 pt, headings 24 / 20 / 17 pt, code 13 pt; margin 28 pt, 16 pt between blocks, 24 after a table, 10 in a list | display, **no data** | the image fills a phone's width, so these are the sizes read: 17 pt is the system's own body size and sets about 20 Chinese characters a line |
 | `PaperTable.wrappedColumns` | 4 | display, **no data** | a table too wide for the page wraps its cells up to this many columns, about 80 pt each; more columns are set as one record per row |
 | `LogRetention.days` | 7 days since the last write | fixed, named, **user decision** | long enough to cover a report about the past week; checked at launch and when the app comes to the front. The tsnet log is apart: one file, only while its switch is on |
 | Cache retention | everything | — | decision Q13 |

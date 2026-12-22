@@ -244,12 +244,18 @@ message delivered ──▶ working bubble "收到了"        (turn received, me
 #### 4.5.1 Sharing a message
 
 - 分享为图片 sets the message as a printed page: light paper in either appearance, the Markdown
-  rendered, the mark and 多多 small at the foot. It carries no host, room, session or date. The user
-  sees the images before the system share sheet opens.
+  rendered, one hairline and `Duoduo · openduo.ai` in teal at the foot. Nothing is added to the
+  message, and it carries no host, room, session or date. The user sees the images before the
+  system share sheet opens.
+- The images 多多 sent with an answer are printed after its text, as in the thread; 带上图片 leaves
+  them out. One that could not be loaded leaves a line with its name. Images linked by address in
+  the Markdown stay links (they are never loaded).
 - 带上我的提问 adds the question the message answers. It is off at first: the image leaves the phone,
   and the question is the user's own words.
 - Nothing is left out. A message taller than one image continues on the next, numbered at the foot.
-  A table too wide for the page wraps its cells, or becomes one record per row.
+  A page breaks between blocks, never after a heading; only a block taller than a page is divided.
+  A table too wide for the page wraps its cells, or becomes one record per row. A long line of code
+  continues under its own indent.
 - 分享文字 is separate because WeChat is reported to refuse a share that has text in it, alone or
   beside an image.
 - Images, Markdown, PDF and other files are shared as files.

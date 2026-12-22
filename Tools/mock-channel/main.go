@@ -251,10 +251,10 @@ func message(w http.ResponseWriter, r *http.Request) {
 		accept(w, key)
 		go func() {
 			appendRow(entry{Kind: "typed", Text: m.Text, UttID: key, Attachments: m.Attachments})
-			if len(m.Attachments) > 0 { // the files come back, as files DuoDuo sends
+			answer(key, "收到："+m.Text)
+			if len(m.Attachments) > 0 { // the files come back, as files DuoDuo sends: a row after the answer
 				appendRow(entry{Kind: "answer", Speaker: "多多", Attachments: m.Attachments})
 			}
-			answer(key, "收到："+m.Text)
 		}()
 	case "application/vnd.ambient.opus-packets":
 		src := r.Header.Get("X-Voice-Source")

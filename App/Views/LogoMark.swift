@@ -190,30 +190,3 @@ final class BatteryPower {
 private extension Color {
     init(hex: UInt32) { self.init(uiColor: UIColor(hex: hex)) }
 }
-
-/// The mark at rest, upright and without a halo, on light paper: a signature, not a state.
-struct LogoStill: View {
-    var body: some View {
-        Canvas { ctx, size in
-            let g = LogoGeometry.self
-            // The outline's stroke lies half outside the logo's box.
-            let k = min(size.width, size.height) / (g.side + g.outlineWidth)
-            let m = CGAffineTransform(scaleX: k, y: k)
-                .translatedBy(x: g.outlineWidth / 2 - g.origin.x, y: g.outlineWidth / 2 - g.origin.y)
-            var coat = Path()
-            coat.addLines(g.outline.map { CGPoint(x: $0.0, y: $0.1) })
-            coat.closeSubpath()
-            let ink = GraphicsContext.Shading.color(Color(hex: 0x1C1C1A))
-            ctx.fill(coat.applying(m), with: .color(Color(hex: 0xFAF9F5)))
-            ctx.stroke(coat.applying(m), with: ink, style: StrokeStyle(lineWidth: g.outlineWidth * k, lineJoin: .round))
-            for (i, b) in g.bars.enumerated() {
-                var bar = Path()
-                bar.move(to: CGPoint(x: b.x, y: b.y1))
-                bar.addLine(to: CGPoint(x: b.x, y: b.y2))
-                ctx.stroke(bar.applying(m), with: i == 4 ? .color(Color(hex: 0xEE7FAE)) : ink,
-                           style: StrokeStyle(lineWidth: g.barWidth * k, lineCap: .round))
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}

@@ -116,7 +116,11 @@ enum Demo {
             }
             let name = md.deletingPathExtension().lastPathComponent
             let t0 = CPUClock.uptime()
-            let pages = (try? TextImage.render(MarkdownDoc.parse(text), question: question)) ?? []
+            let folder = md.deletingPathExtension()
+            let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            let pages = (try? TextImage.render(MarkdownDoc.parse(text), question: question,
+                                               pictures: files.map { .init(name: $0.lastPathComponent, file: $0) })) ?? []
             AppLog.shared.log("paper_probe", ["name": name, "chars": text.count, "pages": pages.count,
                                               "ms": Int((CPUClock.uptime() - t0) * 1000)])
             for (i, p) in pages.enumerated() {

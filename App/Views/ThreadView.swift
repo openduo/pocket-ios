@@ -135,7 +135,7 @@ struct RowView: View {
                        meta: m.delivery.map { .plain($0) }, dimmed: false)
         case .duoduo(let d):
             DuoduoBubble(rowID: row.id, text: d.text, at: d.at, spoken: d.spoken, showTime: d.showTime, trace: d.trace,
-                         attachments: d.attachments, question: d.question)
+                         attachments: d.attachments, question: d.question, pictures: d.pictures)
         case .folded(let f):
             FoldedNote(folded: f)
         case .heard(let h):
@@ -277,6 +277,8 @@ struct DuoduoBubble: View {
     var attachments: [ChannelAttachment] = []
     /// The user's message this answers, for 分享为图片.
     var question: String?
+    /// The images of this answer, for 分享为图片.
+    var pictures: [ChannelAttachment] = []
     @State private var sharing: SharedText?
 
     private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -306,7 +308,7 @@ struct DuoduoBubble: View {
                         }
                         Button { UIPasteboard.general.string = text } label: { Label(String(localized: "拷贝"), systemImage: "doc.on.doc") }
                         ShareTextActions(text: text) {
-                            sharing = SharedText(blocks: MarkdownDoc.parse(text), question: question)
+                            sharing = SharedText(blocks: MarkdownDoc.parse(text), question: question, pictures: pictures)
                         }
                     }
                     .sheet(item: $sharing) { ShareTextSheet(shared: $0) }

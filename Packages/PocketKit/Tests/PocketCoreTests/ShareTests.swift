@@ -49,6 +49,20 @@ final class ShareTests: XCTestCase {
         XCTAssertEqual(question(["gone"]), .some(nil))
     }
 
+    /// The channel records the answer first, then a row for the files sent with it.
+    func testAnAnswerKnowsItsPictures() {
+        func row(_ seq: Int, _ text: String, _ files: [ChannelAttachment] = [], mine: Bool = false) -> ImlogEntry {
+            ImlogEntry(seq: seq, at: "2026-12-22T01:00:0\(seq).000Z", speaker: mine ? nil : "多多", kind: mine ? "typed" : "answer",
+                       text: text, utt_id: mine ? "m\(seq)" : nil, attachments: files.isEmpty ? nil : files)
+        }
+        let a = ChannelAttachment(name: "a.png", mime: "image/png"), b = ChannelAttachment(name: "b.jpg", mime: "image/jpeg")
+        let pdf = ChannelAttachment(name: "c.pdf", mime: "application/pdf")
+        let rows = ThreadBuilder().build(.init(entries: [row(1, "一"), row(2, "", [a, pdf]), row(3, "", [b]), row(4, "二"),
+                                                         row(5, "谢谢", mine: true), row(6, "", [a])]))
+        let pictures = rows.compactMap { r -> [String]? in if case .duoduo(let d) = r { d.pictures.map(\.name) } else { nil } }
+        XCTAssertEqual(pictures, [["a.png", "b.jpg"], [], [], [], []])
+    }
+
     func testAttachmentFileName() {
         func name(_ s: String) -> String { ChannelAttachment(name: s, mime: "").fileName }
         XCTAssertEqual(name("季度报告.pdf"), "季度报告.pdf")

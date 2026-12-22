@@ -4238,6 +4238,26 @@
           }
         }
       }
+    },
+    "带上图片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include the pictures"
+          }
+        }
+      }
+    },
+    "图片没有载入：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picture not loaded: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
