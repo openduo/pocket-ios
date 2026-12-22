@@ -9,13 +9,24 @@ vulnerability). Do not open a public issue for a vulnerability.
 
 - The app embeds a Tailscale node (tsnet, userspace networking). It joins the user's own tailnet
   after an interactive Tailscale login; no VPN profile is installed.
-- Every connection dials out from the phone to the channel host on the tailnet (HTTPS or HTTP,
-  per Settings, inside the WireGuard tunnel). Nothing listens on the phone.
-- The channel host is reached on the tailnet only. Do not expose it with Tailscale Funnel or any
-  other public ingress: the channel has no authentication of its own by design and relies on
-  tailnet membership for access control.
-- TODO: document the tailnet ACL that limits the phone node (`tag:pocket`) to the channel host's
-  port.
+- Every connection to the channel dials out from the phone, inside the WireGuard tunnel, to a device
+  of that tailnet. The app resolves the host, requires the address to belong to a node of the
+  tailnet, and refuses any other target before sending anything; addresses behind a subnet router
+  or an exit node are refused too (`Bridge/tsbridge/dial.go`). Nothing listens on the phone.
+- The channel is reached over HTTPS or HTTP, as the pairing link says. Without HTTPS the tunnel is
+  the only encryption, and the pairing page says so.
+- Do not expose the channel host with Tailscale Funnel or any other public ingress. A tailnet ACL
+  can limit the phone's node to the channel host's port.
+
+## Pairing
+
+- A phone pairs with a single-use code from the channel and receives its own device token, bound to
+  one room. The app sends the token only to the host it was paired with, and nothing but the health
+  check and the pairing request without one.
+- The pairing page shows the host, and names the room of the current pairing that a new one
+  replaces.
+- To take a phone's access away, revoke the device on the channel and remove its node
+  (`duoduo-pocket`) in the Tailscale admin console.
 
 ## Passport link
 
@@ -25,9 +36,16 @@ vulnerability). Do not open a public issue for a vulnerability.
 ## Data on the phone
 
 - Settings (channel host, port, room) are in UserDefaults.
-- The conversation cache, outbox and app logs are in the app container. Logs are in
-  `Documents/logs` and visible in the Files app (`UIFileSharingEnabled`), so a user can share them.
-- Tailscale node state is in `Library/Application Support/tsnet`. Settings › 退出登录 logs the node
-  out.
+- The device token and the push key are in the Keychain, readable after the first unlock and never
+  moved to another device. iOS keeps Keychain items when an app is deleted; revoke the device on the
+  channel to end their use.
+- The conversation cache and outbox are in `Library/Application Support/rooms`, the Tailscale node
+  state in `Library/Application Support/tsnet`. Both are excluded from iCloud and computer backups.
+  Settings › 退出登录 logs the node out.
+- App logs are in `Documents/logs`, visible in the Files app (`UIFileSharingEnabled`) so a user can
+  share them, and removed after 7 days. They can name the channel host and the room; they hold no
+  message text and no credentials. The Tailscale log is written only while its switch in Settings is
+  on, and deleted when it is turned off.
+- Attachments of an unsent draft are in the app's temporary directory until they are uploaded.
 - Audio: a phone voice note waiting to be sent is kept in the outbox (Opus packets) until it is
   uploaded or cancelled. Passport presses and ambient audio are streamed and not stored.

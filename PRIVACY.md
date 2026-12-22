@@ -1,6 +1,6 @@
 # Privacy Policy — DuoDuo Pocket (多多随身)
 
-Effective 2026-11-05.
+Effective 2026-12-22.
 
 DuoDuo Pocket is a client for a DuoDuo assistant that **you run yourself**. OpenDuo runs one
 service for this app, the push relay described below, and it cannot read your messages.
@@ -34,8 +34,18 @@ your channel it is encrypted with a key made on your phone and shared only with 
 
 ## What stays on the phone
 
-The conversation cache, settings, Passport pairing and diagnostic logs stay on the device. Logs
-leave it only when you share them yourself from Settings. Deleting the app deletes all of it.
+The conversation cache, settings, Passport pairing and diagnostic logs are kept on the device. The app
+sends none of them anywhere; logs leave it when you share them yourself. Logs are deleted after 7
+days.
+
+If you back up the phone to iCloud or a computer, the backup includes the settings (with the last
+places you arrived at, if you turned that on), the Passport pairing and the logs. It does not include
+the conversation cache or the Tailscale sign-in: on a new phone you sign in to Tailscale and pair
+again, and the conversation loads from your channel.
+
+Deleting the app deletes all of this except its credentials: iOS keeps the device token and the push
+key in the phone's Keychain. To end this phone's access, revoke the device on your channel and remove
+its node, duoduo-pocket, in the Tailscale admin console.
 
 In try-it mode (先体验) nothing is sent anywhere; its messages, recordings and files are deleted
 when you exit.
@@ -69,7 +79,7 @@ Questions: <https://github.com/openduo/pocket-ios/issues>
 
 # 隐私政策 — 多多随身
 
-生效日期：2026-11-05。
+生效日期：2026-12-22。
 
 多多随身是**你自己部署的**多多助手的客户端。OpenDuo 只为这个 App 运营一项服务，即下面说明的推送中转，它读不到你的消息。
 
@@ -97,7 +107,11 @@ App 没在运行时，你的频道经 OpenDuo 推送中转（pocket-push.openduo
 
 ## 留在手机上的数据
 
-对话缓存、设置、Passport 配对和诊断日志都留在手机上。只有你在设置里主动分享时，日志才会离开手机。删除 App 会删除全部数据。
+对话缓存、设置、Passport 配对和诊断日志保存在手机上，App 不会把它们发到任何地方；只有你主动分享时，日志才会离开手机。日志保留 7 天，过期自动删除。
+
+如果你把手机备份到 iCloud 或电脑，备份里包含设置（如果打开了「让多多知道我到了哪」，也包括最近到达的地点）、Passport 配对和日志，不包含对话缓存和 Tailscale 登录信息。换新手机后，需要重新登录 Tailscale 并重新配对，对话记录会从你的频道重新下载。
+
+删除 App 会删除以上全部数据，但凭证除外：iOS 会把设备令牌和推送密钥留在手机的钥匙串里。要取消这部手机的访问权限，请在你的频道上撤销这台设备，并在 Tailscale 管理后台移除节点 duoduo-pocket。
 
 体验模式（先体验）不向任何地方发送数据，退出时删除其中的消息、录音和文件。
 
