@@ -6,17 +6,18 @@ import Foundation
 /// Which screen layout the app shows, chosen from the size classes, the window size and the fold
 /// the system reserves, never from the device model (docs/design/iphone-duo.md).
 ///
-/// One order holds in every layout: the room, then 多多, then an opened session. Opening a session
-/// pushes 多多 away from it: to the right in `side`, up in `stacked` and `tabletop`.
+/// Open flat it reads like a chat app: `side` keeps the list beside the conversation, `full` shows
+/// one conversation at a time. Standing up (`tent`, `tabletop`) it is a display read from a distance.
 public enum DuoLayout: Equatable, Sendable {
     /// Closed, portrait, and every other iPhone: today's single column.
     case phone
     /// The outer display in landscape: standing on a table, or the closed phone held sideways.
     case tent
-    /// Inner display, landscape. The system arranges the two sides around the fold.
+    /// Inner display, landscape: the list, then the conversation. The system arranges the two sides
+    /// around the fold.
     case side
-    /// Inner display, portrait, open flat. `top` is the top half's height, `gap` the fold's.
-    case stacked(top: Double, gap: Double)
+    /// Inner display, portrait, open flat: the phone's column, with the room as a strip.
+    case full
     /// Half-folded on a surface: the top half stands upright, out of reach.
     case tabletop(top: Double, gap: Double)
 
@@ -32,7 +33,7 @@ public enum DuoLayout: Equatable, Sendable {
                               fold: Fold?) -> DuoLayout {
         if let fold, fold.width > fold.height { return .tabletop(top: fold.y, gap: fold.height) }
         if regularWidth, width > height { return .side }
-        if regularWidth { return .stacked(top: fold?.y ?? height / 2, gap: fold?.height ?? 0) }
+        if regularWidth { return .full }
         if compactHeight { return .tent }
         return .phone
     }
@@ -41,8 +42,28 @@ public enum DuoLayout: Equatable, Sendable {
     public var roomInline: Bool {
         switch self {
         case .phone: false
-        case .tent, .side, .stacked, .tabletop: true
+        case .tent, .side, .full, .tabletop: true
         }
+    }
+}
+
+/// How wide the session list is beside the conversation (`DuoLayout.side`): one of three shares of
+/// the width, up to half.
+public enum ListWidth: String, CaseIterable, Sendable {
+    case narrow, medium, half
+
+    public var share: Double {
+        switch self {
+        case .narrow: 0.28
+        case .medium: 0.35
+        case .half: 0.5
+        }
+    }
+
+    /// The width for a drag that reaches `share`: the nearest one, nil to put the list away.
+    public static func settle(_ share: Double) -> ListWidth? {
+        guard share > narrow.share / 2 else { return nil }
+        return allCases.min { abs($0.share - share) < abs($1.share - share) }
     }
 }
 

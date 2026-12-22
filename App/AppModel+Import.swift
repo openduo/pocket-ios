@@ -69,7 +69,10 @@ extension AppModel {
             }
             AppLog.shared.log("share_imported", ["files": share.files.count, "text": share.text != nil])
         }
+        // Whatever covers the composer gives way: the call view, an opened session, the tent.
         ambientExpanded = false
+        SessionViewer.shared.showRoom()
+        sharesTaken += 1
     }
 
     /// Uploads the chip's file. Without the room's state the channel's limit is not known, so the

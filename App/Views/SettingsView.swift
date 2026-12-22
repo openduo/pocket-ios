@@ -265,7 +265,7 @@ struct ConnectionDetail: View {
                                value: "\(s.port) · \(s.tls ? String(localized: "开") : String(localized: "关"))")
                 LabeledContent(String(localized: "房间"), value: s.roomTitle)
                 LabeledContent(String(localized: "会话查看"),
-                               value: s.scope == .sessions ? String(localized: "可以") : String(localized: "不可以"))
+                               value: s.scope.views ? String(localized: "可以") : String(localized: "不可以"))
             } footer: {
                 if model.needsPairing {
                     Text(String(localized: "多多不再接受这台手机的配对，需要重新配对。")).foregroundStyle(Palette.attention)

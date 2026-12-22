@@ -5,8 +5,8 @@ import PocketCore
 import SwiftUI
 
 // The room as the layouts draw it inline (docs/design/iphone-duo.md): the big display read from a
-// distance, the column beside 多多 in landscape, and the band it folds into. The full-screen call
-// view (AmbientView) uses the same text and controls.
+// distance, and the strip over 多多's conversation where the phone is read up close. The full-screen
+// call view (AmbientView) uses the same text and controls.
 
 extension AppModel {
     var ambientFailed: Bool { if case .failed = ambient.phase { true } else { false } }
@@ -86,7 +86,7 @@ extension AppModel {
     }
 }
 
-/// One round control with its label: the call view's row, the room column, the tabletop row and the
+/// One round control with its label: the call view's row, the strip, the tabletop row and the
 /// tent.
 struct AmbientControl: View {
     var icon: String
@@ -176,7 +176,7 @@ extension RoomControls where Leading == EmptyView, Trailing == EmptyView {
 }
 
 /// The room read from a distance: the mark beside the last question and the answer in large type.
-/// The tent, the upright half on tabletop and the top half open flat. In the tent it carries its own
+/// The tent and the upright half on tabletop. In the tent it carries its own
 /// controls; elsewhere they sit within reach below it.
 struct BigRoom: View {
     @EnvironmentObject var model: AppModel
@@ -217,75 +217,46 @@ struct BigRoom: View {
     /// The same round controls as the tabletop row, so four of them fit beside the mark: labelled
     /// pills need more width than the text column has once ambient is on.
     private var tentControls: some View {
-        RoomControls {} trailing: {
-            AmbientControl(icon: "text.bubble", label: String(localized: "对话"), fill: Palette.chip, fg: Palette.text,
+        // Attachments waiting in the composer are not on this screen: the way to them says so.
+        let waiting = model.chips.count
+        return RoomControls {} trailing: {
+            AmbientControl(icon: waiting > 0 ? "paperclip" : "text.bubble",
+                           label: waiting > 0 ? String(localized: "\(waiting) 个待发") : String(localized: "对话"),
+                           fill: waiting > 0 ? Palette.brand : Palette.chip, fg: waiting > 0 ? Palette.onBrand : Palette.text,
                            size: 52, action: onThread)
         }
     }
 }
 
-/// The room in the tall right pane of the inner display in landscape: the same mark and text as
-/// `BigRoom`, stacked, with the controls under the content they act on.
-struct RoomColumn: View {
+/// The room as one line over 多多's conversation, where the phone is read up close (open flat): the
+/// small mark, the state and the controls. The answer is not repeated: it is right below.
+struct RoomStrip: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.showList) private var showList
 
     var body: some View {
-        let t = model.roomText
-        VStack(spacing: 16) {
-            Spacer(minLength: 0)
-            LogoMark(mood: model.presence.mood).frame(width: 185, height: 185)
-            Text(model.roomStatus).font(.headline).foregroundStyle(Palette.secondary)
-            if model.ambient.sight == .hint, let hint = model.sightLine {
-                Text(hint).font(.footnote).foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
-            }
-            VStack(alignment: .leading, spacing: 12) {
-                if let q = t.question {
-                    Text(q).font(.title3).foregroundStyle(Palette.secondary).lineLimit(2)
-                }
-                Text(t.text).font(.system(size: 30, weight: .semibold)).foregroundStyle(Palette.text)
-                    .lineLimit(6).minimumScaleFactor(0.6)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Spacer(minLength: 0)
-            RoomControls()
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.background)
-    }
-}
-
-/// The room pushed up into a band: the mark, its state and the line being said, and the controls
-/// as small icons.
-struct RoomBand: View {
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        let a = model.ambient
+        let on = model.ambient.isOn
         HStack(spacing: 12) {
-            LogoMark(mood: model.presence.mood).frame(width: 54, height: 54)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.roomStatus).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.brand)
-                Text(model.roomText.text).font(.footnote).foregroundStyle(Palette.text).lineLimit(1)
+            if let showList { ListButton(label: String(localized: "会话列表"), action: showList) }
+            LogoMark(mood: model.presence.mood).frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(on ? model.ambientTitle : String(localized: "多多")).font(.headline).foregroundStyle(Palette.text).lineLimit(1)
+                Text(on ? model.ambientToolStep ?? model.ambientSubtitle : model.presence.subtitle)
+                    .font(.caption).foregroundStyle(Palette.secondary).lineLimit(2)
             }
-            Spacer(minLength: 8)
-            Group {
-                Button { AmbientController.shared.setSilent(!a.silent) } label: {
-                    Image(systemName: a.silent ? "speaker.slash.fill" : "speaker.slash")
-                }
-                .accessibilityLabel(a.silent ? String(localized: "取消静音") : String(localized: "静音"))
-                Button { AmbientController.shared.hush() } label: { Image(systemName: "hand.raised.fill") }
-                    .disabled(!a.speaking)
-                    .accessibilityLabel(String(localized: "别说了"))
-                Button { AmbientController.shared.turnOff() } label: { Image(systemName: "power").foregroundStyle(.red) }
-                    .accessibilityLabel(String(localized: "关闭环境模式"))
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.circle)
-            .tint(Palette.text)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if on { RoomControls(size: 34).frame(maxWidth: Self.controlsWidth) }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(Palette.brandWash.opacity(0.6))
+        .frame(minHeight: Self.height)
+        .background(Palette.background)
+        .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 0.5) }
     }
+
+    /// The list's and a session's title rows beside it are as tall, so their first lines align.
+    static let height: CGFloat = 72
+    /// Three or four controls, each wide enough to hit; the state keeps the rest. Display only.
+    private static let controlsWidth: CGFloat = 232
 }

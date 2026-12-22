@@ -16,31 +16,72 @@ final class SessionViewer: ObservableObject {
     /// there.
     nonisolated static let shared = SessionViewer()
 
-    @Published private(set) var state = SessionViewerState()
+    @Published private(set) var state: SessionViewerState
+    /// 多多 answered while another session was being read; its row in the list says so.
+    @Published private(set) var roomNews = false
+    /// Notifications half written, by session. Kept here so they outlive the view: folding the
+    /// phone and switching sessions both build a new one. Not published: only the input reads them.
+    private(set) var drafts: [String: String] = [:]
+    /// The text of the notification in flight, to clear its draft once delivered.
+    private var sending: String?
     private var active = true
 
-    nonisolated private init() {}
+    nonisolated private init() {
+        let seen = UserDefaults.standard.data(forKey: Keys.seenSessions).flatMap { try? JSONDecoder().decode(SeenSessions.self, from: $0) }
+        _state = Published(initialValue: SessionViewerState(seen: seen ?? SeenSessions()))
+    }
 
     func openDrawer() { mutate { $0.openDrawer() } }
     func closeDrawer() { mutate { $0.closeDrawer() } }
     func open(_ key: String) { mutate { $0.open(key) } }
     func closeSession() { mutate { $0.closeSession() } }
-
-    /// Sends a notification to the open session; the outcome arrives in `state.notifyOutcome`.
-    func notify(_ text: String) { mutate { $0.notify(text, id: UUID().uuidString) } }
-    func clearNotifyOutcome() { mutate { $0.clearNotifyOutcome(); return nil } }
-
-    /// From an opened session back to the list (the foldable's pane).
-    func backToList() { mutate { $0.backToList() } }
-
     /// Back to the room thread: the session and the drawer close.
     func showRoom() { mutate { $0.showRoom() } }
+    func drawEarlier() { mutate { $0.drawEarlier(); return nil } }
+    /// The layout keeps the list on screen (the open foldable in landscape).
+    func setPinned(_ on: Bool) { mutate { $0.setPinned(on) } }
+
+    /// Sends the open session's draft as a notification; the outcome arrives in
+    /// `state.notifyOutcome`, and a delivered draft is cleared.
+    func notify() {
+        guard let key = state.openKey, let text = drafts[key] else { return }
+        mutate { s in
+            let frame = s.notify(text, id: UUID().uuidString)
+            if frame != nil { sending = text }
+            return frame
+        }
+    }
+
+    func setDraft(_ text: String, for key: String) { drafts[key] = text.isEmpty ? nil : text }
+
+    /// A new answer from 多多 landed in the room.
+    func roomReplied() { if state.openKey != nil { roomNews = true } }
 
     private func mutate(_ f: (inout SessionViewerState) -> [String: Any]?) {
         var s = state
         let frame = f(&s)
-        if s != state { state = s }
+        publish(s)
         if let frame { send(frame) }
+    }
+
+    private func publish(_ s: SessionViewerState) {
+        guard s != state else { return }
+        if s.pendingNotify == nil, state.pendingNotify != nil {
+            // Text typed after the send stays.
+            if s.notifyOutcome == .sent, let key = s.notifyKey, drafts[key] == sending { drafts[key] = nil }
+            sending = nil
+        }
+        if s.seen != state.seen, !demo { UserDefaults.standard.set(try? JSONEncoder().encode(s.seen), forKey: Keys.seenSessions) }
+        if s.openKey == nil { roomNews = false }
+        state = s
+    }
+
+    private var demo: Bool {
+        #if DEBUG
+        Demo.active
+        #else
+        false
+        #endif
     }
 
     private func send(_ frame: [String: Any]) {
@@ -57,6 +98,7 @@ final class SessionViewer: ObservableObject {
         if !a, state.watching { send(["type": "sessions_unwatch"]) }
         if !a { mutate { $0.dropPendingNotify(); return nil } }
         active = a
+        if a { mutate { $0.returned(); return nil } }
         if a, state.watching { send(state.watchFrame) }
     }
 
@@ -66,7 +108,7 @@ final class SessionViewer: ObservableObject {
         Task { @MainActor in
             guard active else { return }
             var s = state
-            if s.apply(event) { state = s }
+            if s.apply(event) { publish(s) }
         }
     }
 
@@ -79,5 +121,8 @@ final class SessionViewer: ObservableObject {
     }
 
     /// Pairing changed or the device lost its scope: nothing of the old view stays.
-    func reset() { mutate { $0.reset() } }
+    func reset() {
+        drafts = [:]
+        mutate { $0.reset() }
+    }
 }

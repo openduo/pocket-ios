@@ -318,7 +318,7 @@ final class SightTests: XCTestCase {
         XCTAssertEqual(SightPosture.from(layout: .tent, halfOpen: false, charging: true), .tent, "closed on a charging stand")
         XCTAssertEqual(SightPosture.from(layout: .phone, halfOpen: false, charging: true), .hand, "upright on a charger")
         XCTAssertEqual(SightPosture.from(layout: .tabletop(top: 400, gap: 20), halfOpen: true), .tabletop(camerasUp: true))
-        XCTAssertEqual(SightPosture.from(layout: .stacked(top: 400, gap: 0), halfOpen: false), .open)
+        XCTAssertEqual(SightPosture.from(layout: .full, halfOpen: false), .open)
         XCTAssertEqual(SightPosture.from(layout: .side, halfOpen: true), .open, "a book held open is in a hand")
         XCTAssertEqual(SightPosture.from(layout: .phone, halfOpen: false), .hand)
     }

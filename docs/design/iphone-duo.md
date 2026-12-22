@@ -10,50 +10,85 @@ that starts portrait and turns later stays portrait, drawn a quarter turn off, u
 presented before the turn (the call view, a sheet). A hinge update also marks the device foldable,
 for a foldable whose screens the shape check does not recognise.
 
-## 多多 stays put
+## Two uses
 
-On the inner display 多多's conversation keeps one place, as on the outer display: the trailing
-side in landscape, the lower half in portrait. Large type reads best there. The other side is a
-**pane** with three levels: the room (by default), the session list, and an opened session. The
-sessions button shows and hides the list in the pane (filled while the pane is away from the room);
-picking a session replaces the list; ‹ on a session goes back to the list. The list has no
-‹: its room row, the sessions button or a swipe right return to the
-room. The sessions button goes up one level each time: a session to the list, the list to the room.
-
-Inside the pane a deeper level comes in from the trailing side (toward 多多), as a phone pushes a
-page in from the right; going back reverses it, and a swipe right goes back, as on a phone. Only
-the pane moves; 多多 and the line between them never do.
-
-The room is the ambient state read from a distance: the animated 多多 mark (the openduo.ai mark,
-`LogoMark`), the state under it, and in large type what is being said, the current tool step, or the
-last answer with its question (`LastExchange`). Where a layout draws the room, ambient mode opens no
-full-screen call view and the ambient pill is hidden; the ambient button toggles it.
+**Open flat, in the hand**, it is read and typed on, so it works like a chat app: a list, and one
+conversation. **Standing up** (the tent, or half-folded on a table) it is looked at from across the
+room, so it is a display: the big mark and large type.
 
 ## Layouts
 
-| Posture | Layout | Room | Session |
-|---|---|---|---|
-| Closed, upright (and every iPhone) | `phone`: today's column | full-screen call view and the pill | the drawer lists sessions; a session is pushed, system back |
-| Outer display in landscape (tent, or held sideways) | `tent`: the big room with its own row of round controls (静音 · 别说了 · 关闭, or 开环境模式, and 对话) | inline | 对话 opens the thread in a sheet |
-| Inner display, landscape | `side`: the pane on the left, 多多 on the right | the pane's first level, ambient on or off, controls under it (开环境模式 while off) | the list and then the session replace the room in the pane. Back: the glass ‹ or a swipe right |
-| Inner display, portrait, flat | `stacked`: the pane above 多多 | the pane's first level while ambient is on, folded into a band by the handle; with ambient off and nothing opened there is no pane and 多多 takes the screen | the list and then the session replace the room in the upper half (no handle: they are being read, and ‹ leaves them). Back: ‹ or a swipe right |
-| Half-folded on a table | `tabletop`: the upright half only displays the room; one row of round controls (会话, 静音, 别说了, 关闭) and 多多 below | upright half | rises from the bottom over the lower half; 多多 goes behind the fold. Back: 回到多多 or pulling down |
+| Posture | Layout | What it shows |
+|---|---|---|
+| Closed, upright (and every iPhone) | `phone` | one conversation; the list is a drawer from the left; an opened session is pushed, ‹ goes back to 多多; ambient mode has its call view and pill |
+| Inner display, portrait, flat | `full` | the same screen as `phone`, with the room's strip in place of the call view and the pill |
+| Inner display, landscape, flat or as a book | `side` | the list on the left; the conversation picked in it on the right |
+| Outer display in landscape (tent, or held sideways) | `tent` | the big room with its round controls (静音 · 别说了 · 关闭, or 开环境模式, and 对话, which opens the thread in a sheet) |
+| Half-folded on a table | `tabletop` | the upright half only displays the room; one row of round controls (会话, 静音, 别说了, 关闭) and 多多 below. A session rises from the bottom over the lower half; 回到多多 or pulling down closes it |
 
-Every function appears once per layout: what the bar offers is not repeated in the content.
+The open session belongs to the app, not to a layout: folding and turning keep it, and the
+half-written notification (kept per session) and 多多's draft with it. The tent shows the room
+whatever is open.
+
+Without the scope to see sessions there is no list, and `side` gives 多多 the whole width.
 
 In `tabletop` a hairline (the composer's) marks the fold under the room's controls, and the
-conversation scrolls out under it with the system's soft scroll edge, so no row looks cut. `side`
-needs neither: its room and conversation meet at a vertical edge rows never cross.
+conversation scrolls out under it with the system's soft scroll edge, so no row looks cut.
+
+## The list
+
+One list, the same in the drawer and beside the conversation:
+
+- 多多 first, with what it is doing or its last answer; the name is bold when it answered while
+  another session was being read.
+- Then every other session, the running ones first, then by latest activity. That order is set when
+  the list comes up or the app returns to the front. While the list is on screen the rows keep
+  their places and only their text changes; a new session goes first. The second line says
+  where it lives (飞书, 任务) and the tool in use; the right side says 正在运行 or when it was last
+  active. The dot repeats 正在运行 and never says anything alone: colour is not a signal by itself.
+- A bold name means activity since the session was last opened on this phone (`SeenSessions`). The
+  first list a phone gets is the starting point, so nothing is bold at first.
+- The channel's list has no message text, so the rows do not preview other sessions.
+
+In `side` the grip on the line between the list and the conversation switches between three fixed
+widths, up to half (`ListWidth`), and past the narrowest puts the list away. There is nothing in
+between and no animation: each width wraps the whole conversation again. The button at the top left puts it away
+too, and stays at that place to bring it back. Both choices are remembered. As a book the list
+always shows: the system gives each side its half.
+
+In `side` the list also carries the Passport and settings at its top, and it is watched for as long
+as it shows (docs/ble-protocol.md).
+
+## Another session
+
+It has the same place, title row and input as 多多, and is still not mistaken for it: the input has
+a bell, a brown border and 「通知 main…」, because sending puts a notification into that session. A
+refusal shows above the input and keeps the text. A session that takes none says so there.
+
+A long session opens with its latest rows (`ThreadTail.page`); 「更早的 N 条」 at the top adds more and
+keeps the reader at the same row.
+
+## The room
+
+- **The strip** (`RoomStrip`), over 多多's conversation open flat: the small mark, the state, and 静音,
+  别说了 and 关闭 while ambient is on (在这台手机上听 or 重新打开 when it needs that). It does not
+  repeat the answer, which is right below. In `side` it is always there and names 多多 while ambient
+  is off; in `full` the navigation bar does that.
+- **The big room** (`BigRoom`), standing up: the animated mark (`LogoMark`), the state under it, and
+  in large type what is being said, the current tool step, or the last answer with its question
+  (`LastExchange`). In the tent, attachments waiting in the composer turn 对话 into 「1 个待发」, and
+  something shared into the app opens the thread.
+
+Where a layout draws the room, ambient mode opens no full-screen call view and the pill is hidden;
+the ambient button toggles it.
 
 ## The vertical bar
 
 Where the system places its vertical bar at the trailing edge (the closed outer display, and the
 inner display in landscape), every bar item goes into it (`axisBehavior(.verticalPreferred)`) and
-the top keeps no title band. The live mark stands at the top of the bar in place of 多多's title,
-then the sessions list or the way back, settings, the Passport (device, link dot, battery under
-it) and the ambient button. Where the layout draws the room, the bar leaves out the mark and the
-ambient button: the room has both. The bar's presence is the `verticalBarEdge` trait, not the
-device model.
+the top keeps no title band. Closed: the live mark in place of 多多's title, the list, settings, the
+Passport and the ambient button. Beside the list only the ambient button is left. The bar's
+presence is the `verticalBarEdge` trait, not the device model.
 
 ## Keyboard
 

@@ -56,7 +56,10 @@ public struct SessionSummary: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// Drawer order: running first, then the latest activity; never-active sessions last.
+    /// The tool in use, by its short name; nil while none runs.
+    public var tool: String? { tools.last.map(ToolLine.displayName) }
+
+    /// List order: running first, then the latest activity; never-active sessions last.
     static func byActivity(_ a: SessionSummary, _ b: SessionSummary) -> Bool {
         if a.running != b.running { return a.running }
         return (a.lastEvent ?? .distantPast) > (b.lastEvent ?? .distantPast)
@@ -216,24 +219,56 @@ public enum SessionThreadItem: Identifiable, Equatable, Sendable {
     }
 }
 
-/// The viewer's state: what the drawer and the opened session show, and which watch frame the
+/// How far each session was read on this phone, to mark the ones with new activity since. Stored
+/// by the app; times are the daemon's, so the phone's clock does not matter.
+public struct SeenSessions: Codable, Equatable, Sendable {
+    /// The latest activity in the first list this phone got: nothing before it counts as new.
+    public private(set) var since: Date?
+    private var read: [String: Date] = [:]
+
+    public init() {}
+
+    /// A list arrived while `open` was being read.
+    mutating func listed(_ sessions: [SessionSummary], open: String?) {
+        if since == nil { since = sessions.compactMap(\.lastEvent).max() ?? .distantPast }
+        if let s = sessions.first(where: { $0.key == open }) { opened(s) }
+    }
+
+    mutating func opened(_ s: SessionSummary) {
+        guard let at = s.lastEvent, at > (read[s.key] ?? .distantPast) else { return }
+        read[s.key] = at
+    }
+
+    func isNew(_ s: SessionSummary) -> Bool {
+        guard let at = s.lastEvent, let since else { return false }
+        return at > (read[s.key] ?? since)
+    }
+}
+
+/// The viewer's state: what the list and the opened session show, and which watch frame the
 /// channel must have. Pure; the app sends the frames it returns on `/live`.
 ///
-/// The channel watches while the drawer is open or a session is open: `sessions_watch` with the
-/// open key (or null), sent again whenever that changes and after every `/live` reconnect.
-/// `sessions_unwatch` once both are closed. An opened session's rows live here only while it is
-/// open.
+/// The channel watches while the list is on screen (the drawer is open, or the layout pins it) or
+/// a session is open: `sessions_watch` with the open key (or null), sent again whenever that
+/// changes and after every `/live` reconnect; `sessions_unwatch` once none is. An opened session's
+/// rows live here only while it is open.
 public struct SessionViewerState: Equatable, Sendable {
     public private(set) var drawerOpen = false
+    /// The layout keeps the list on screen beside the conversation, so there is no drawer.
+    public private(set) var pinned = false
     public private(set) var openKey: String?
-    /// The session `items` belongs to: the open one, or in the foldable's pane the one just closed,
-    /// whose rows stay until the next opens (`backToList`).
-    public private(set) var shownKey: String?
+    public private(set) var seen: SeenSessions
     public private(set) var sessions: [SessionSummary] = []
     /// A list arrived since the watch started (an empty list is then "no sessions").
     public private(set) var listed = false
     /// The open session's thread, oldest first.
     public private(set) var items: [SessionThreadItem] = []
+    /// How many of the oldest rows, steps folded, are not drawn yet. The view lays out every drawn
+    /// row for real (estimated heights left long sessions blank), so a session opens with its
+    /// latest rows and the reader asks for earlier ones.
+    public private(set) var undrawn = 0
+    /// Rows drawn at first and added by each `drawEarlier`. Display only (docs/constants.md).
+    public static let page = ThreadTail.page
     /// The open session's initial window arrived.
     public private(set) var loaded = false
     public private(set) var error: SessionsError?
@@ -241,8 +276,10 @@ public struct SessionViewerState: Equatable, Sendable {
     public private(set) var pendingNotify: String?
     /// The last answered notification. Cleared by the next send.
     public private(set) var notifyOutcome: NotifyOutcome?
+    /// The session the pending or last answered notification went to.
+    public private(set) var notifyKey: String?
 
-    public init() {}
+    public init(seen: SeenSessions = SeenSessions()) { self.seen = seen }
 
     /// Sends `text` to the open session when it takes notifications; returns the frame, or nil
     /// when nothing may be sent (no session open, it does not accept, empty text, one in flight).
@@ -251,11 +288,9 @@ public struct SessionViewerState: Equatable, Sendable {
         guard let s = openSession, s.notify, !body.isEmpty, pendingNotify == nil else { return nil }
         pendingNotify = id
         notifyOutcome = nil
+        notifyKey = s.key
         return sessionNotifyFrame(id: id, key: s.key, text: body)
     }
-
-    /// The outcome was shown; the next sheet starts clean.
-    public mutating func clearNotifyOutcome() { notifyOutcome = nil }
 
     /// The connection that would carry the result is gone: settle the send as failed, as the
     /// page does, so another can be sent. It may still have been delivered.
@@ -265,12 +300,41 @@ public struct SessionViewerState: Equatable, Sendable {
         notifyOutcome = .failed(.failed)
     }
 
-    public var watching: Bool { drawerOpen || openKey != nil }
+    public var watching: Bool { drawerOpen || pinned || openKey != nil }
 
-    public var chats: [SessionSummary] { sessions.filter { $0.group == .chat }.sorted(by: SessionSummary.byActivity) }
-    public var jobs: [SessionSummary] { sessions.filter { $0.group == .job }.sorted(by: SessionSummary.byActivity) }
+    /// The list as shown. Rows keep their places while the list is on screen, so none moves under
+    /// the reader's finger: running sessions report activity all the time, and sorting on every
+    /// report shuffled them. Sorted when the list comes up; a session that appears later goes first.
+    public private(set) var ordered: [SessionSummary] = []
+    /// The next list sorts even though the list is on screen: what it shows may be old.
+    private var sortNext = true
+
+    private var listShown: Bool { drawerOpen || pinned }
+
+    private mutating func arrange() {
+        guard listShown, !sortNext else {
+            sortNext = false
+            ordered = sessions.sorted(by: SessionSummary.byActivity)
+            return
+        }
+        let now = Dictionary(sessions.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        let kept = ordered.compactMap { now[$0.key] }
+        let known = Set(kept.map(\.key))
+        ordered = sessions.filter { !known.contains($0.key) }.sorted(by: SessionSummary.byActivity) + kept
+    }
+
+    /// The app came back to the front: the reader sees the list anew.
+    public mutating func returned() { sortNext = true }
+
+    /// The rows the thread shows: steps folded, without the undrawn ones.
+    public var drawn: ArraySlice<SessionDisplayItem> { SessionDisplayItem.fold(items).dropFirst(undrawn) }
+
+    public mutating func drawEarlier() { undrawn = max(0, undrawn - Self.page) }
+
     public var openSession: SessionSummary? { openKey.flatMap { k in sessions.first { $0.key == k } } }
-    public var shownSession: SessionSummary? { shownKey.flatMap { k in sessions.first { $0.key == k } } }
+
+    /// Active since it was last opened here. The open one is being read.
+    public func hasNews(_ s: SessionSummary) -> Bool { s.key != openKey && seen.isNew(s) }
 
     /// The uplink frame that states the current watch: `sessions_watch` while watching, else
     /// `sessions_unwatch`.
@@ -281,8 +345,10 @@ public struct SessionViewerState: Equatable, Sendable {
 
     /// Opens the drawer; returns the frame to send, nil when nothing changed on the wire.
     public mutating func openDrawer() -> [String: Any]? {
-        guard !drawerOpen else { return nil }
+        guard !drawerOpen, !pinned else { return nil }
         let was = watching
+        // Watched already, the list is current and sorted.
+        if !was { sortNext = true }
         drawerOpen = true
         return was ? nil : watchFrame
     }
@@ -290,7 +356,17 @@ public struct SessionViewerState: Equatable, Sendable {
     public mutating func closeDrawer() -> [String: Any]? {
         guard drawerOpen else { return nil }
         drawerOpen = false
-        return watching ? nil : leave()
+        return watching ? nil : watchFrame
+    }
+
+    /// The layout shows the list all the time, or stops doing so. The open session stays open.
+    public mutating func setPinned(_ on: Bool) -> [String: Any]? {
+        guard on != pinned else { return nil }
+        let was = watching
+        if on, !was { sortNext = true }
+        pinned = on
+        if on { drawerOpen = false }
+        return was == watching ? nil : watchFrame
     }
 
     /// Opens a session (the drawer closes over it).
@@ -298,59 +374,42 @@ public struct SessionViewerState: Equatable, Sendable {
         drawerOpen = false
         guard key != openKey else { return nil }
         openKey = key
-        shownKey = key
+        if let s = openSession { seen.opened(s) }
         items = []
+        undrawn = 0
         loaded = false
         return watchFrame
     }
 
-    /// Leaves the open session; back to the room thread.
+    /// Leaves the open session; back to the room thread. The last list and its error stay: opening
+    /// the drawer again slides in a list already drawn, and the fresh one replaces it in place.
     public mutating func closeSession() -> [String: Any]? {
         guard openKey != nil else { return nil }
         openKey = nil
-        shownKey = nil
         items = []
+        undrawn = 0
         loaded = false
-        return watching ? watchFrame : leave()
-    }
-
-    /// From the open session back to the list (the foldable's pane): one change, one frame that
-    /// keeps the list watched. The closed session's rows stay (no row for it is applied any more)
-    /// so the pane slides them out as they were and nothing is torn down while it moves; the next
-    /// `open` replaces them.
-    public mutating func backToList() -> [String: Any]? {
-        guard openKey != nil else { return nil }
-        drawerOpen = true
-        openKey = nil
         return watchFrame
     }
 
-    /// Back to the room thread from the list or a session: one change. Rows stay as in
-    /// `backToList`.
+    /// Back to the room thread from the drawer or a session: one change.
     public mutating func showRoom() -> [String: Any]? {
-        guard watching else { return nil }
+        guard drawerOpen || openKey != nil else { return nil }
         drawerOpen = false
-        openKey = nil
-        return leave()
+        return closeSession() ?? (watching ? nil : watchFrame)
     }
 
     /// Pairing changed or the scope was lost: nothing of the old view stays, the list included.
     public mutating func reset() -> [String: Any]? {
         let frame = showRoom()
-        shownKey = nil
-        items = []
-        loaded = false
         sessions = []
+        ordered = []
         listed = false
         error = nil
+        seen = SeenSessions()
+        notifyKey = nil
+        notifyOutcome = nil
         return frame
-    }
-
-    /// The watch ends. The last list and its error stay: opening it again slides in a list
-    /// already drawn, and the fresh one replaces it in place, instead of the list being built
-    /// mid-slide.
-    private mutating func leave() -> [String: Any] {
-        watchFrame
     }
 
     /// Applies a downlink event; returns whether anything shown changed.
@@ -358,8 +417,10 @@ public struct SessionViewerState: Equatable, Sendable {
         switch event {
         case .sessions(let list):
             guard watching else { return false }
-            let changed = list != sessions || error != nil || !listed
+            let changed = list != sessions || error != nil || !listed || sortNext
             sessions = list
+            arrange()
+            seen.listed(list, open: openKey)
             listed = true
             error = nil
             return changed
@@ -374,6 +435,7 @@ public struct SessionViewerState: Equatable, Sendable {
                 loaded = true
             }
             if gap, !rows.isEmpty { items.append(.gap(id: rows[0].id)) }
+            defer { if initial { undrawn = max(0, SessionDisplayItem.fold(items).count - Self.page) } }
             for r in rows {
                 // A row already shown is replaced in place (a tool step that failed later comes
                 // again under its id).

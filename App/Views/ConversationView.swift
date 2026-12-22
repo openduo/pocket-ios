@@ -5,8 +5,8 @@ import PocketCore
 import SwiftUI
 
 /// The root screen. On a phone (and the closed foldable held upright): inline nav bar, banner slot,
-/// thread, composer (design §3), with an opened session pushed over it. On the foldable's other
-/// postures the room is drawn beside or above 多多 (`DuoScreen`, docs/design/iphone-duo.md).
+/// thread, composer (design §3), with an opened session pushed over it. The foldable open upright
+/// uses the same screen; its other postures are `DuoScreen` (docs/design/iphone-duo.md).
 struct ConversationView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var viewer = SessionViewer.shared
@@ -19,6 +19,8 @@ struct ConversationView: View {
     /// The hinge is partly open: the phone can stand (sight, docs/design/sight.md).
     @State private var halfOpen = false
 
+    @AppStorage(Keys.listHidden) private var listHidden = false
+
     enum Sheet: String, Identifiable {
         case settings, passport
         var id: String { rawValue }
@@ -28,14 +30,19 @@ struct ConversationView: View {
         GeometryReader { g in
             let layout = layout(g)
             Group {
-                if layout != .phone, #available(iOS 27.1, *) {
+                if layout != .phone, layout != .full, #available(iOS 27.1, *) {
                     DuoScreen(layout: layout, viewer: viewer, sheet: $sheet)
                 } else {
-                    PhoneScreen(viewer: viewer, sheet: $sheet)
+                    PhoneScreen(open: layout == .full, viewer: viewer, sheet: $sheet)
                 }
             }
             .environment(\.roomInline, layout.roomInline)
             .environment(\.verticalBarInset, verticalBar)
+            // The list is watched while it shows. Kept here, not in the layout: one layout leaves
+            // after the next has appeared.
+            .onChange(of: layout == .side && model.sessionsEnabled && (!listHidden || g.folded), initial: true) { _, on in
+                viewer.setPinned(on)
+            }
             // The call view belongs to the phone layout; the others draw the room themselves.
             .onChange(of: layout.roomInline, initial: true) { _, inline in if inline { model.ambientExpanded = false } }
             .onChange(of: SightPosture.from(layout: layout, halfOpen: halfOpen,
@@ -61,6 +68,7 @@ struct ConversationView: View {
         .accessibilityAction(.magicTap) { HoldToggle.shared.magicTap(model) }
         // Losing the scope or the pairing closes the viewer; the room thread stays.
         .onChange(of: model.sessionsEnabled) { _, on in if !on { viewer.reset() } }
+        .onChange(of: model.lastReply?.id) { _, _ in viewer.roomReplied() }
         .onAppear {
             #if DEBUG
             sheet = Demo.sheet
@@ -78,16 +86,23 @@ struct ConversationView: View {
     }
 }
 
+extension GeometryProxy {
+    /// The display is bent, so the system keeps content off the fold.
+    var folded: Bool {
+        if #available(iOS 27.1, *) { reservedRegions(kind: .division).contains(where: \.isActive) } else { false }
+    }
+}
+
 extension EnvironmentValues {
     /// The layout draws the room, so ambient mode opens no call view and shows no pill.
     @Entry var roomInline = false
     /// With the system's vertical bar at the trailing edge: the window's top inset, without the
     /// navigation bar's height. The navigation items go into the vertical bar. Nil without one.
     @Entry var verticalBarInset: CGFloat?
-    /// A level of the foldable's pane that is built but off screen: its animations pause.
+    /// Brings the list back where it was put away (`SideScreen`); nil while it shows.
+    @Entry var showList: (() -> Void)?
+    /// Built but covered (多多's thread under an opened session): its animations pause.
     @Entry var offstage = false
-    /// Inside the foldable's narrow pane: rows drop the reserve a phone keeps beside them.
-    @Entry var narrowPane = false
     /// Where a 多多 bubble's 回复 goes; a plain reference, so reading it observes nothing.
     @Entry var replyTarget: AppModel?
 }
@@ -179,9 +194,12 @@ private struct VerticalBarProbe: UIViewRepresentable {
 struct ThreadColumn: View {
     @EnvironmentObject var model: AppModel
     @Binding var sheet: ConversationView.Sheet?
+    /// The room's strip on top.
+    var strip = false
 
     var body: some View {
         VStack(spacing: 0) {
+            if strip { RoomStrip() }
             if model.trying { TryBanner() }
             Banners()
             ZStack(alignment: .bottom) {
@@ -190,14 +208,7 @@ struct ThreadColumn: View {
                 } else {
                     ThreadView()
                 }
-                if let t = model.toast {
-                    ToastView(text: t)
-                        .padding(.bottom, 12)
-                        .task(id: t) {
-                            try? await Task.sleep(nanoseconds: 2_000_000_000)
-                            if model.toast == t { model.toast = nil }
-                        }
-                }
+                ToastSlot()
             }
             Composer()
         }
@@ -205,19 +216,38 @@ struct ThreadColumn: View {
     }
 }
 
-/// The phone: the room thread, and an opened session pushed over it with the system back.
+/// The model's toast, above the composer or a session's input.
+struct ToastSlot: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if let t = model.toast {
+            ToastView(text: t)
+                .padding(.bottom, 12)
+                .task(id: t) {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    if model.toast == t { model.toast = nil }
+                }
+        }
+    }
+}
+
+/// The phone: the room thread, and an opened session pushed over it with the system back. The
+/// foldable open upright is the same with the room's strip in place of the pill and the call view.
 private struct PhoneScreen: View {
+    @EnvironmentObject var model: AppModel
+    var open: Bool
     @ObservedObject var viewer: SessionViewer
     @Binding var sheet: ConversationView.Sheet?
     @State private var bar = BarLayout()
 
     var body: some View {
         NavigationStack {
-            ThreadColumn(sheet: $sheet)
+            ThreadColumn(sheet: $sheet, strip: strip)
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { bar.centerX = $0 }
                 .navigationTitle(String(localized: "多多"))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { NavBar(viewer: viewer, sheet: $sheet, bar: $bar) }
+                .toolbar { NavBar(viewer: viewer, sheet: $sheet, bar: $bar, strip: strip) }
                 .modifier(BarTitle(opaque: true))
                 .navigationDestination(isPresented: Binding(get: { viewer.state.openKey != nil },
                                                             set: { if !$0 { viewer.closeSession() } })) {
@@ -226,21 +256,18 @@ private struct PhoneScreen: View {
         }
         .overlay { LeftDrawer(viewer: viewer) }
         .animation(.easeOut(duration: 0.2), value: viewer.state.drawerOpen)
+        .animation(.easeInOut(duration: 0.2), value: strip)
     }
+
+    private var strip: Bool { open && model.ambient.isOn }
 }
 
-/// An opened session pushed on the phone: read-only, with the notify bar when it takes them.
+/// An opened session pushed on the phone.
 private struct SessionPage: View {
-    @EnvironmentObject var model: AppModel
     @ObservedObject var viewer: SessionViewer
 
     var body: some View {
-        VStack(spacing: 0) {
-            SessionThreadView(viewer: viewer)
-            if model.notifyEnabled, let s = viewer.state.openSession, s.notify {
-                NotifyBar(viewer: viewer, session: s)
-            }
-        }
+        SessionColumn(viewer: viewer)
         .background(Palette.background.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Palette.background, for: .navigationBar)
@@ -249,18 +276,19 @@ private struct SessionPage: View {
     }
 }
 
-/// The open session's name over 只读, or 只读 · 正在运行.
+/// The open session's name over where it lives and what it is doing.
 struct SessionTitle: View {
     @ObservedObject var viewer: SessionViewer
+    var alignment = HorizontalAlignment.center
 
     var body: some View {
-        // The shown session: in the foldable's pane a closed one keeps its title on the way out.
-        let s = viewer.state.shownSession
-        let name = s?.name ?? viewer.state.shownKey ?? ""
-        let sub = s?.running == true ? String(localized: "只读 · 正在运行") : String(localized: "只读")
-        VStack(spacing: 0) {
-            Text(name).font(.headline).foregroundStyle(Palette.text).lineLimit(1)
-            Text(sub).font(.caption).foregroundStyle(s?.running == true ? Palette.brand : Palette.secondary).lineLimit(1)
+        let s = viewer.state.openSession
+        VStack(alignment: alignment, spacing: 1) {
+            Text(s?.name ?? viewer.state.openKey ?? "").font(.headline).foregroundStyle(Palette.text).lineLimit(1)
+            if let s {
+                Text([sourceName(s), toolText(s) ?? (s.running ? String(localized: "正在运行") : nil)].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(s.running ? Palette.brand : Palette.secondary).lineLimit(1)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -279,6 +307,8 @@ struct LeftDrawer: View {
                     DrawerScrim(viewer: viewer, opacity: 0.3)
                     SessionDrawer(viewer: viewer)
                         .frame(width: min(g.size.width * Self.share, Self.maxWidth))
+                        // One shadow for the panel, not one per row.
+                        .compositingGroup()
                         .shadow(color: .black.opacity(0.15), radius: 12, x: 4)
                         .transition(.move(edge: .leading))
                 }
@@ -337,28 +367,12 @@ struct NavBar: ToolbarContent {
     @ObservedObject var viewer: SessionViewer
     @Binding var sheet: ConversationView.Sheet?
     @Binding var bar: BarLayout
-    /// Landscape on the foldable puts the bar on the trailing strip; the title would only leave an
-    /// empty band at the top.
-    var showsTitle = true
-    /// The layout draws the room with its own mark and ambient controls; the bar leaves both out,
-    /// so each appears once.
-    var roomDrawn = false
-    /// The foldable's pane: from a session the sessions button goes back to the list; nil elsewhere.
-    var paneList: (() -> Void)?
+    /// The list is on screen and carries settings and the Passport; the bar keeps only ambient.
+    var listShown = false
+    /// The room's strip is under the bar and says the state; the title keeps to the name.
+    var strip = false
 
     @Environment(\.verticalBarInset) private var verticalBarInset
-
-    /// The sessions button opens the list. In the foldable's pane it goes up one level each time:
-    /// a session to the list, the list to the room. Elsewhere it returns to the room.
-    private func toggleSessions() {
-        if viewer.state.openKey != nil, let paneList {
-            paneList()
-        } else if viewer.state.drawerOpen || viewer.state.openKey != nil {
-            viewer.showRoom()
-        } else {
-            viewer.openDrawer()
-        }
-    }
 
     var body: some ToolbarContent {
         if verticalBarInset != nil {
@@ -373,33 +387,28 @@ struct NavBar: ToolbarContent {
 
     private var state: (mood: LogoMark.Mood, subtitle: String, live: Bool) { model.presence }
 
-    /// The sessions button: 会话列表, or 回到房间 while the foldable's pane shows the list or a session.
-    @ViewBuilder private var sessionsButton: some View {
-        let away = viewer.state.drawerOpen || viewer.state.openKey != nil
-        // Filled while the sessions are shown, as a sidebar toggle does.
-        Button { withAnimation(.snappy) { toggleSessions() } } label: {
-            Image(systemName: "sidebar.left").symbolVariant(away ? .fill : .none)
-        }
-        .accessibilityLabel(viewer.state.openKey != nil && paneList != nil ? String(localized: "回到会话列表")
-                            : away ? String(localized: "回到房间") : String(localized: "会话列表"))
+    private var sessionsButton: some View {
+        Button { withAnimation(.snappy) { viewer.openDrawer() } } label: { Image(systemName: "sidebar.left") }
+            .accessibilityLabel(String(localized: "会话列表"))
     }
 
-    /// The vertical bar: the live mark in place of the title, then every control once. A
-    /// session's name is in its pane.
+    /// The vertical bar: the live mark in place of the title, then every control once.
     @ViewBuilder private var vertical: some View {
-        let p = state
-        if !roomDrawn {
-            LogoMark(mood: p.mood)
-                .frame(width: 40, height: 40)
-                .accessibilityElement()
-                .accessibilityLabel(Text(verbatim: String(localized: "多多") + String(localized: "，") + p.subtitle))
-                .accessibilityAddTraits(.isHeader)
+        if !listShown {
+            if !strip {
+                let p = state
+                LogoMark(mood: p.mood)
+                    .frame(width: 40, height: 40)
+                    .accessibilityElement()
+                    .accessibilityLabel(Text(verbatim: String(localized: "多多") + String(localized: "，") + p.subtitle))
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if model.sessionsEnabled { sessionsButton }
+            Button { sheet = .settings } label: { Image(systemName: "gearshape") }
+                .accessibilityLabel(String(localized: "设置"))
+            if model.device.paired { Button { sheet = .passport } label: { PassportChip(compact: true) } }
         }
-        if model.sessionsEnabled { sessionsButton }
-        Button { sheet = .settings } label: { Image(systemName: "gearshape") }
-            .accessibilityLabel(String(localized: "设置"))
-        if model.device.paired { Button { sheet = .passport } label: { PassportChip(compact: true) } }
-        if !roomDrawn { AmbientButton() }
+        AmbientButton()
     }
 
     @ToolbarContentBuilder private var horizontal: some ToolbarContent {
@@ -412,11 +421,11 @@ struct NavBar: ToolbarContent {
             }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { bar.leadingMaxX = $0 }
         }
-        if showsTitle { ToolbarItem(placement: .principal) {
+        ToolbarItem(placement: .principal) {
             VStack(spacing: 0) {
                 Text(String(localized: "多多")).font(.headline).foregroundStyle(Palette.text).lineLimit(1)
                 // The subtitle row takes its height but no width; the text is drawn over it.
-                subtitle(p.subtitle).frame(width: 1).hidden()
+                if !strip { subtitle(p.subtitle).frame(width: 1).hidden()
                     .overlay {
                         if let w = bar.centreWidth {
                             subtitle(p.subtitle).frame(width: w)
@@ -424,19 +433,19 @@ struct NavBar: ToolbarContent {
                             subtitle(p.subtitle).fixedSize()
                         }
                     }
-                    .foregroundStyle(p.live ? Palette.brand : (model.chat.connection == .offline ? Palette.attention : Palette.secondary))
+                    .foregroundStyle(p.live ? Palette.brand : (model.chat.connection == .offline ? Palette.attention : Palette.secondary)) }
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Text(verbatim: String(localized: "多多") + String(localized: "，") + p.subtitle))
             .accessibilityAddTraits(.isHeader)
-        } }
+        }
         ToolbarItemGroup(placement: .topBarTrailing) {
             // The first of them measures where the trailing side begins.
             if model.device.paired {
                 Button { sheet = .passport } label: { PassportChip() }
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { bar.trailingMinX = $0 }
-                if !roomDrawn { AmbientButton() }
-            } else if !roomDrawn {
+                AmbientButton()
+            } else {
                 AmbientButton()
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { bar.trailingMinX = $0 }
             }
@@ -445,7 +454,8 @@ struct NavBar: ToolbarContent {
 }
 
 private func subtitle(_ s: String) -> some View {
-    Text(s).font(.caption).lineLimit(1).truncationMode(.tail)
+    // Open upright, the system's clock and battery take part of the trailing side.
+    Text(s).font(.caption).lineLimit(1).minimumScaleFactor(0.7).truncationMode(.tail)
 }
 
 struct PassportChip: View {

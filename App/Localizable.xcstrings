@@ -499,26 +499,6 @@
         }
       }
     },
-    "上推收起": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push up to fold"
-          }
-        }
-      }
-    },
-    "下拉展开": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pull down to open"
-          }
-        }
-      }
-    },
     "不连接网络，用演示数据试用所有功能": {
       "localizations": {
         "en": {
@@ -1299,16 +1279,6 @@
         }
       }
     },
-    "展开房间": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open the room"
-          }
-        }
-      }
-    },
     "展开执行过程": {
       "localizations": {
         "en": {
@@ -1871,16 +1841,6 @@
         }
       }
     },
-    "收起房间": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fold the room"
-          }
-        }
-      }
-    },
     "收起执行过程": {
       "localizations": {
         "en": {
@@ -1937,16 +1897,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Showing cached messages. They update once connected."
-          }
-        }
-      }
-    },
-    "还有 %lld 个": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld more"
           }
         }
       }
@@ -2711,26 +2661,6 @@
         }
       }
     },
-    "给 %@ 发通知（%@）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notify %1$@ (%2$@)"
-          }
-        }
-      }
-    },
-    "给 %@ 发通知": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notify %@"
-          }
-        }
-      }
-    },
     "继续": {
       "localizations": {
         "en": {
@@ -3067,16 +2997,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notification"
-          }
-        }
-      }
-    },
-    "通知 %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notify %@"
           }
         }
       }
@@ -3493,42 +3413,12 @@
         }
       }
     },
-    "只读": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Read-only"
-          }
-        }
-      }
-    },
-    "只读 · 正在运行": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Read-only · running"
-          }
-        }
-      }
-    },
     "可以": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Yes"
-          }
-        }
-      }
-    },
-    "回到房间": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back to the room"
           }
         }
       }
@@ -3723,16 +3613,6 @@
         }
       }
     },
-    "要告诉它什么": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What should it know"
-          }
-        }
-      }
-    },
     "让多多生成一个配对链接，然后在这台手机上打开链接，或扫描它的二维码。": {
       "localizations": {
         "en": {
@@ -3769,16 +3649,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This phone isn't allowed to view sessions"
-          }
-        }
-      }
-    },
-    "这台手机的房间": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This phone's room"
           }
         }
       }
@@ -4255,6 +4125,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "Picture not loaded: %@"
+          }
+        }
+      }
+    },
+    "%lld 个待发": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld to send"
+          }
+        }
+      }
+    },
+    "发送通知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send notification"
+          }
+        }
+      }
+    },
+    "昨天": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yesterday"
+          }
+        }
+      }
+    },
+    "有新内容": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "new activity"
+          }
+        }
+      }
+    },
+    "正在用 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Using %@"
+          }
+        }
+      }
+    },
+    "这台手机只能查看这个会话": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This phone can only view this session"
+          }
+        }
+      }
+    },
+    "通知 %@…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notify %@…"
+          }
+        }
+      }
+    },
+    "收起会话列表": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the session list"
+          }
+        }
+      }
+    },
+    "会话列表宽度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session list width"
+          }
+        }
+      }
+    },
+    "更早的 %lld 条": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld earlier"
           }
         }
       }

@@ -91,6 +91,16 @@ enum Haptics {
     static func warn() { guard enabled else { return }; notice.notificationOccurred(.warning) }
 }
 
+/// A line that opens or closes what is under it. A button animates its label on release, and that
+/// animation takes the line's own move with it: in a thread held at its end the line slid up through
+/// the rows that had just appeared. Without it the line and its rows change together.
+struct FoldLineStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+            .transaction { $0.animation = nil }
+    }
+}
+
 struct CircleButtonStyle: ButtonStyle {
     var fill: Color
     var fg: Color

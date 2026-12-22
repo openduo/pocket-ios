@@ -79,26 +79,6 @@ final class SessionViewerTests: XCTestCase {
         XCTAssertEqual(type(back), "sessions_watch")
         XCTAssertTrue(back?["open"] is NSNull)
         XCTAssertEqual(type(s.closeDrawer()), "sessions_unwatch")
-
-        // Back from a session to the list: one frame, the list stays watched.
-        _ = s.open("k1")
-        let shown = SessionRow(id: "r1", at: "2026-10-26T00:00:00Z", kind: .reply, text: "a")
-        _ = s.apply(.rows(key: "k1", rows: [shown], initial: true, gap: false))
-        let list = s.backToList()
-        XCTAssertEqual(type(list), "sessions_watch")
-        XCTAssertTrue(list?["open"] is NSNull)
-        XCTAssertTrue(s.drawerOpen)
-        XCTAssertNil(s.openKey)
-        XCTAssertEqual(s.items, [.row(shown)], "the closed session's rows slide out as they were")
-        XCTAssertEqual(s.shownKey, "k1", "and keep their title")
-        XCTAssertFalse(s.apply(.rows(key: "k1", rows: [SessionRow(id: "r2", at: "2026-10-26T00:00:01Z", kind: .reply, text: "b")], initial: false, gap: false)))
-        XCTAssertNil(s.backToList())
-        _ = s.open("k2")
-        XCTAssertTrue(s.items.isEmpty, "the next session starts empty")
-        XCTAssertEqual(s.shownKey, "k2")
-        _ = s.reset()
-        XCTAssertTrue(s.items.isEmpty)
-        XCTAssertNil(s.shownKey)
     }
 
     func testListReplacesAndIsDroppedOnLeave() {
@@ -111,8 +91,7 @@ final class SessionViewerTests: XCTestCase {
         XCTAssertTrue(s.apply(.sessions(list)))
         XCTAssertTrue(s.listed)
         XCTAssertFalse(s.apply(.sessions(list)))
-        XCTAssertEqual(s.chats.map(\.key), ["a"])
-        XCTAssertEqual(s.jobs.map(\.key), ["b"])
+        XCTAssertEqual(s.ordered.map(\.key), ["a", "b"])
         XCTAssertTrue(s.apply(.sessions([list[1]])))
         XCTAssertEqual(s.sessions.map(\.key), ["b"])
         XCTAssertTrue(s.apply(.error(.unavailable)))
@@ -133,10 +112,115 @@ final class SessionViewerTests: XCTestCase {
         var s = SessionViewerState()
         XCTAssertNil(s.showRoom(), "not watching")
         _ = s.open("k")
-        _ = s.backToList()
+        _ = s.openDrawer()
         XCTAssertEqual(type(s.showRoom()), "sessions_unwatch")
         XCTAssertFalse(s.drawerOpen)
         XCTAssertNil(s.openKey)
+    }
+
+    func testAPinnedListIsWatchedWhateverIsOpen() {
+        var s = SessionViewerState()
+        _ = s.openDrawer()
+        XCTAssertNil(s.setPinned(true), "already watching")
+        XCTAssertFalse(s.drawerOpen, "the drawer gives way to the pinned list")
+        XCTAssertNil(s.openDrawer())
+        XCTAssertFalse(s.drawerOpen)
+        XCTAssertNil(s.showRoom(), "the room is shown already")
+        _ = s.open("k")
+        // Unfolding and folding back keep the session open and change nothing on the wire.
+        XCTAssertNil(s.setPinned(false))
+        XCTAssertEqual(s.openKey, "k")
+        XCTAssertNil(s.setPinned(true))
+        XCTAssertEqual(type(s.showRoom()), "sessions_watch")
+        XCTAssertTrue(s.watching)
+        XCTAssertEqual(type(s.setPinned(false)), "sessions_unwatch")
+        XCTAssertEqual(type(s.setPinned(true)), "sessions_watch")
+    }
+
+    func testNewActivitySinceASessionWasOpened() throws {
+        func l(_ a: Int, _ b: Int, _ c: Int? = nil) -> SessionEvent {
+            func s(_ k: String, _ m: Int) -> SessionSummary {
+                SessionSummary(key: k, name: k, group: .chat, status: "idle", lastEventAt: String(format: "2026-10-15T08:%02d:00.000Z", m))
+            }
+            return .sessions([s("a", a), s("b", b)] + (c.map { [s("c", $0)] } ?? []))
+        }
+        func news(_ s: SessionViewerState) -> [String] { s.sessions.filter(s.hasNews).map(\.key) }
+        var s = SessionViewerState()
+        _ = s.setPinned(true)
+        _ = s.apply(l(1, 5))
+        XCTAssertEqual(news(s), [], "the first list is the starting point")
+        _ = s.apply(l(6, 5, 7))
+        XCTAssertEqual(news(s), ["a", "c"], "activity, and a session that appeared")
+        _ = s.open("a")
+        XCTAssertEqual(news(s), ["c"])
+        _ = s.apply(l(8, 5, 7))
+        _ = s.showRoom()
+        XCTAssertEqual(news(s), ["c"], "activity while it was open was read")
+        _ = s.apply(l(9, 5, 7))
+        XCTAssertEqual(news(s), ["a", "c"])
+        // Stored between launches; gone with the pairing.
+        let stored = try JSONDecoder().decode(SeenSessions.self, from: JSONEncoder().encode(s.seen))
+        var next = SessionViewerState(seen: stored)
+        _ = next.openDrawer()
+        _ = next.apply(l(8, 6, 7))
+        XCTAssertEqual(news(next), ["b", "c"])
+        _ = next.reset()
+        XCTAssertEqual(next.seen, SeenSessions())
+    }
+
+    func testRowsKeepTheirPlacesWhileTheListShows() {
+        func l(_ rows: [(String, Int, Bool)]) -> SessionEvent {
+            .sessions(rows.map { SessionSummary(key: $0.0, name: $0.0, group: .job, status: $0.2 ? "running" : "idle",
+                                                lastEventAt: String(format: "2026-10-15T08:%02d:00.000Z", $0.1)) })
+        }
+        func keys(_ s: SessionViewerState) -> [String] { s.ordered.map(\.key) }
+        var s = SessionViewerState()
+        _ = s.setPinned(true)
+        _ = s.apply(l([("a", 1, false), ("b", 2, true), ("c", 3, true)]))
+        XCTAssertEqual(keys(s), ["c", "b", "a"], "sorted when the list comes up")
+        _ = s.apply(l([("a", 5, true), ("b", 4, true), ("c", 3, false)]))
+        XCTAssertEqual(keys(s), ["c", "b", "a"], "activity moves nothing")
+        XCTAssertTrue(s.ordered[2].running, "the rows themselves are current")
+        _ = s.apply(l([("a", 5, true), ("b", 4, true), ("d", 1, false)]))
+        XCTAssertEqual(keys(s), ["d", "b", "a"], "one gone, a new one first")
+        s.returned()
+        XCTAssertTrue(s.apply(l([("a", 5, true), ("b", 4, true), ("d", 1, false)])))
+        XCTAssertEqual(keys(s), ["a", "b", "d"], "sorted when the app comes back")
+        // Behind an opened session the drawer is closed: sorted there, so it opens in order.
+        _ = s.setPinned(false)
+        _ = s.open("a")
+        _ = s.apply(l([("a", 5, false), ("b", 4, false), ("d", 6, true)]))
+        XCTAssertEqual(keys(s), ["d", "a", "b"])
+        _ = s.openDrawer()
+        _ = s.apply(l([("a", 7, true), ("b", 8, true), ("d", 6, false)]))
+        XCTAssertEqual(keys(s), ["d", "a", "b"])
+    }
+
+    func testALongSessionIsDrawnFromItsEnd() {
+        func rows(_ r: Range<Int>) -> [SessionRow] { r.map { SessionRow(id: "\($0)", at: "t", kind: .reply) } }
+        let page = SessionViewerState.page
+        var s = SessionViewerState()
+        _ = s.open("k")
+        _ = s.apply(.rows(key: "k", rows: rows(0..<(2 * page + 5)), initial: true, gap: false))
+        XCTAssertEqual(s.undrawn, page + 5)
+        XCTAssertEqual(s.drawn.first?.id, "row:\(page + 5)")
+        _ = s.apply(.rows(key: "k", rows: rows((2 * page + 5)..<(2 * page + 9)), initial: false, gap: false))
+        XCTAssertEqual(s.undrawn, page + 5, "a new row pushes none out")
+        s.drawEarlier()
+        XCTAssertEqual(s.undrawn, 5)
+        s.drawEarlier()
+        XCTAssertEqual(s.drawn.count, s.items.count)
+        let steps = (0..<(3 * page)).map { SessionRow(id: "t\($0)", at: "t", kind: .tool, label: "Bash") }
+        _ = s.apply(.rows(key: "k", rows: steps, initial: true, gap: false))
+        XCTAssertEqual(s.undrawn, 0, "folded steps are one row")
+        _ = s.open("short")
+        _ = s.apply(.rows(key: "short", rows: rows(0..<3), initial: true, gap: false))
+        XCTAssertEqual(s.undrawn, 0)
+    }
+
+    func testTheToolInUse() {
+        XCTAssertEqual(SessionSummary(key: "k", name: "n", group: .job, status: "running", tools: ["Read", "mcp__srv__Search"]).tool, "Search")
+        XCTAssertNil(SessionSummary(key: "k", name: "n", group: .job, status: "running").tool)
     }
 
     func testThreadRows() {
@@ -219,6 +303,7 @@ final class SessionViewerTests: XCTestCase {
         XCTAssertTrue(st.apply(try event(#"{"type":"session_notify_result","id":"n1","ok":false,"reason":"not_notifiable"}"#)))
         XCTAssertEqual(st.notifyOutcome, .failed(.notNotifiable))
         XCTAssertNil(st.pendingNotify)
+        XCTAssertEqual(st.notifyKey, "lark:a:b")
         _ = st.open("job:x.1")
         XCTAssertNil(st.notify("hi", id: "n3"), "a job that does not take notifications")
         XCTAssertTrue(SessionEvent.isViewerFrame(["type": "session_notify_result"]))

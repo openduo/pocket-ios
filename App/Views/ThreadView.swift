@@ -12,16 +12,26 @@ struct ThreadView: View {
     /// scroll offset never goes negative: with a negative offset (short thread under a bottom
     /// anchor) a scroll to the end row moved the rows a second screen down, off screen.
     @State private var viewport: CGFloat = 0
+    @State private var tail = ThreadTail()
     private static let bottomID = "thread-bottom"
 
     var body: some View {
+        let rows = model.chat.rows
+        let start = tail.start(in: rows)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 6) {
                     // The try-it room has no earlier days on the server, only in its cache.
                     if !model.trying || model.chat.hasEarlierCached { OlderHeader() }
-                    ForEach(model.chat.rows) { row in
+                    ForEach(rows[..<start]) { row in
                         RowView(row: row).id(row.id)
+                    }
+                    // One item of the lazy stack, so the newest rows always have their real
+                    // heights: with estimated ones a new width left the thread blank.
+                    VStack(spacing: 6) {
+                        ForEach(rows[start...]) { row in
+                            RowView(row: row).id(row.id)
+                        }
                     }
                     Color.clear.frame(height: 1).id(Self.bottomID)
                         .modifier(EndMarker(atBottom: $atBottom))
@@ -45,7 +55,8 @@ struct ThreadView: View {
             // re-estimates rows it has not built and its kept offset can point past them, leaving
             // the thread blank. While the reader is at the end, every change scrolls to the end
             // row after layout, which builds the rows there.
-            .onChange(of: model.chat.rows) { _, _ in
+            .onChange(of: rows, initial: true) { _, rows in
+                tail.keep(rows, atEnd: atBottom)
                 guard atBottom else { return }
                 DispatchQueue.main.async { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
             }
@@ -53,10 +64,11 @@ struct ThreadView: View {
             // call view: while it covered the thread, the end row counted as scrolled away.
             .onChange(of: model.sentCount) { _, _ in follow(proxy) }
             .onChange(of: model.ambientExpanded) { _, open in if !open { follow(proxy) } }
-            // Same failure when the viewport changes height (the ambient bar or a banner comes or
-            // goes, the composer grows): the kept offset can point below the last row.
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
-                viewport = h
+            // Same failure when the viewport changes: its height (the ambient bar or a banner comes
+            // or goes, the composer grows) or its width (the list beside it, the fold). The kept
+            // offset can point below the last row.
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                viewport = size.height
                 guard atBottom else { return }
                 DispatchQueue.main.async { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
             }
@@ -353,7 +365,7 @@ struct FoldedNote: View {
                 .frame(minHeight: 30)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FoldLineStyle())
             .accessibilityHint(open ? String(localized: "收起") : String(localized: "展开"))
             if open {
                 MarkdownView(folded.text, color: Palette.secondary)
@@ -498,7 +510,7 @@ struct TraceStrip: View {
                 .frame(minHeight: 30)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FoldLineStyle())
             .accessibilityLabel(trace.summaryLine)
             .accessibilityHint(open ? String(localized: "收起执行过程") : String(localized: "展开执行过程"))
             if open {

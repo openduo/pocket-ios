@@ -4,9 +4,7 @@
 import PocketCore
 import SwiftUI
 
-/// The foldable's layouts other than the phone column (docs/design/iphone-duo.md). Open flat, 多多
-/// keeps its place (trailing in landscape, below in portrait) and a pane beside it shows the room,
-/// the session list or an opened session.
+/// The foldable's layouts other than one full-screen conversation (docs/design/iphone-duo.md).
 @available(iOS 27.1, *)
 struct DuoScreen: View {
     let layout: DuoLayout
@@ -16,217 +14,135 @@ struct DuoScreen: View {
     var body: some View {
         switch layout {
         case .side: SideScreen(viewer: viewer, sheet: $sheet)
-        case .stacked(let top, let gap): StackedScreen(top: top, gap: gap, viewer: viewer, sheet: $sheet)
         case .tabletop(let top, let gap): TabletopScreen(top: top, gap: gap, viewer: viewer, sheet: $sheet)
-        case .tent, .phone: TentScreen()
+        case .tent, .phone, .full: TentScreen()
         }
     }
 }
 
-/// Open flat or as a book, landscape: the pane on the leading side, 多多 on the trailing side as
-/// on the outer display. The pane shows the room, the session list or an opened session; 多多
-/// never moves. The bar sits on the trailing vertical strip.
+/// Open flat or as a book, landscape: the list on the leading side, the conversation picked in it
+/// on the trailing side. The bar sits on the trailing vertical strip. Without the scope to see
+/// sessions there is no list and 多多 takes the width.
 ///
-/// The system arranges the two: as a book each takes one side of the fold, so 多多 keeps the outer
-/// display's width; opening flat widens it to its share and plays the system's opening effect.
+/// The line between them drags to one of three widths (`ListWidth`) and, past the narrowest, puts
+/// the list away; the button at the top left does the same and brings it back. The system arranges
+/// the two: as a book each takes one side of the fold, whatever was chosen for open flat.
 @available(iOS 27.1, *)
 private struct SideScreen: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var viewer: SessionViewer
     @Binding var sheet: ConversationView.Sheet?
     @State private var bar = BarLayout()
+    @AppStorage(Keys.listWidth) private var width = ListWidth.medium
+    @AppStorage(Keys.listHidden) private var hidden = false
 
     var body: some View {
         NavigationStack {
-            ArrangementView {
-                PaneStack(viewer: viewer) { RoomColumn() }
-                    .splitArrangementLayoutRatio(Self.paneShare)
-            } secondary: {
-                ThreadColumn(sheet: $sheet)
+            Group {
+                if model.sessionsEnabled {
+                    GeometryReader { g in split(g) }
+                } else {
+                    ThreadColumn(sheet: $sheet, strip: true)
+                }
             }
-            .arrangementViewStyle(.split)
             .background(Palette.background.ignoresSafeArea())
-            .toolbar {
-                NavBar(viewer: viewer, sheet: $sheet, bar: $bar, showsTitle: false, roomDrawn: PaneLevel(viewer.state) == .room,
-                       paneList: { viewer.paneBack() })
-            }
+            .toolbar { NavBar(viewer: viewer, sheet: $sheet, bar: $bar, listShown: model.sessionsEnabled, strip: true) }
             .toolbar(removing: .title)
             .modifier(BarTitle())
         }
     }
 
-    /// The pane's share of the width open flat; 多多 keeps the rest, a little more than the outer
-    /// display. Display only (docs/constants.md).
-    private static let paneShare: CGFloat = 0.4
-}
-
-/// Open flat, portrait: the pane above 多多, which stays below. The pane shows the room while
-/// ambient is on (pushed up into a band by the handle), the session list or an opened session; with
-/// ambient off and nothing opened there is no pane and 多多 takes the screen.
-@available(iOS 27.1, *)
-private struct StackedScreen: View {
-    @EnvironmentObject var model: AppModel
-    let top: CGFloat
-    let gap: CGFloat
-    @ObservedObject var viewer: SessionViewer
-    @Binding var sheet: ConversationView.Sheet?
-    @State private var bar = BarLayout()
-    @State private var collapsed = false
-    @State private var drag: CGFloat = 0
-
-    var body: some View {
-        NavigationStack {
-            GeometryReader { g in
-                // The fold stays where it is below the navigation bar.
-                let upper = max(0, top - g.frame(in: .named(Self.space)).minY)
-                let level = PaneLevel(viewer.state)
-                let on = model.ambient.isOn
-                VStack(spacing: 0) {
-                    if on || level != .room {
-                        PaneStack(viewer: viewer) {
-                            VStack(spacing: 0) {
-                                if collapsed {
-                                    RoomBand()
-                                    RoomHandle(collapsed: $collapsed, drag: $drag)
-                                } else {
-                                    BigRoom().frame(height: max(Self.minimumRoom, upper + min(0, drag)))
-                                    Color.clear.frame(height: gap)
-                                    RoomHandle(collapsed: $collapsed, drag: $drag)
-                                    RoomControls().padding(.bottom, 4)
-                                }
-                            }
-                        }
-                        // The list and a session fill the upper half; the room sizes itself.
-                        .frame(height: level == .room ? nil : upper)
-                        if level != .room { Color.clear.frame(height: gap) }
-                    }
-                    // With a pane above it, the same fold treatment as tabletop: a hairline, and
-                    // rows scroll out softly under it instead of being cut.
-                    let pane = on || level != .room
-                    ThreadColumn(sheet: $sheet)
-                        .safeAreaBar(edge: .top, spacing: 0) {
-                            if pane { Rectangle().fill(Palette.hairline).frame(height: 0.5) }
-                        }
-                        .scrollEdgeEffectStyle(pane ? .soft : .automatic, for: .top)
-                        .clipped()
+    private func split(_ g: GeometryProxy) -> some View {
+        let book = g.folded
+        let share = hidden ? 0 : width.share
+        let shown = book || share > 0
+        return ArrangementView {
+            SessionDrawer(viewer: viewer, sheet: $sheet, onHide: book ? nil : { hidden = true })
+                // Narrower than its narrowest it is cut, not squeezed.
+                .frame(minWidth: g.size.width * ListWidth.narrow.share, maxWidth: .infinity)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
+                .mask { Rectangle().ignoresSafeArea(edges: [.vertical, .leading]) }
+                .allowsHitTesting(shown)
+                .accessibilityHidden(!shown)
+                .splitArrangementLayoutRatio(share)
+        } secondary: {
+            conversation
+                .environment(\.showList, shown ? nil : { hidden = false })
+                .overlay(alignment: .leading) { if shown { Rectangle().fill(Palette.hairline).frame(width: 0.5).ignoresSafeArea() } }
+        }
+        .arrangementViewStyle(.split)
+        .overlay(alignment: .leading) {
+            if !book {
+                ListGrip(total: g.size.width, width: hidden ? nil : width) { to in
+                    if let to { width = to }
+                    hidden = to == nil
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { bar.centerX = $0 }
+                .offset(x: g.size.width * share - ListGrip.size.width / 2)
             }
-            .background(Palette.background.ignoresSafeArea())
-            .animation(.snappy, value: collapsed)
-            .animation(.snappy, value: model.ambient.isOn)
-            // The pane takes the upper half for the list and a session; the room sizes itself.
-            .animation(PaneLevel.slide, value: PaneLevel(viewer.state))
-            .navigationTitle(String(localized: "多多"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                NavBar(viewer: viewer, sheet: $sheet, bar: $bar, roomDrawn: model.ambient.isOn && PaneLevel(viewer.state) == .room,
-                       paneList: { viewer.paneBack() })
-            }
-            .modifier(BarTitle(opaque: true))
         }
-        .coordinateSpace(.named(Self.space))
     }
 
-    private static let space = "stacked"
-    /// The room never drags shorter than this before it folds into the band. Display only.
-    private static let minimumRoom: CGFloat = 120
-}
-
-/// What the foldable's pane shows: the room, the session list or an opened session, one level
-/// deeper each.
-enum PaneLevel: Int, Comparable {
-    case room, list, session
-
-    init(_ s: SessionViewerState) {
-        self = s.openKey != nil ? .session : (s.drawerOpen ? .list : .room)
+    /// 多多's thread stays built under an opened session, so coming back finds it where it was.
+    private var conversation: some View {
+        let open = viewer.state.openKey != nil
+        return ZStack {
+            ThreadColumn(sheet: $sheet, strip: true)
+                .opacity(open ? 0 : 1)
+                .allowsHitTesting(!open)
+                .accessibilityHidden(open)
+                .environment(\.offstage, open)
+            if open { SessionPane(viewer: viewer) }
+        }
+        // The keyboard was up for the other conversation.
+        .onChange(of: viewer.state.openKey) { _, _ in
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
     }
-
-    static func < (a: PaneLevel, b: PaneLevel) -> Bool { a.rawValue < b.rawValue }
-
-    /// How the pane moves between levels.
-    static var slide: Animation { .smooth(duration: slideSeconds) }
-    static let slideSeconds = 0.35
 }
 
-/// The foldable's pane beside 多多: the room, the session list or a session, side by side on one
-/// strip with deeper levels toward 多多 (trailing), as a phone pushes a page in from the right.
-/// The strip slides to the level shown and going back reverses it; only the pane moves, 多多 does
-/// not. The levels are fixed places, not views inserted and removed: there is no transition to
-/// interrupt and nothing left behind over the shown level.
+/// The grip on the line beside the list. The list has fixed widths and changes in one step, without
+/// an animation, when the finger passes from one to the next: every width in between would wrap the
+/// whole conversation again on each frame, which stalls a long one.
 @available(iOS 27.1, *)
-private struct PaneStack<Room: View>: View {
-    @ObservedObject var viewer: SessionViewer
-    @ViewBuilder var room: Room
-    /// The session whose slide in has finished. Its rows are drawn from then on; while it slides
-    /// in the pane shows the loading mark, so rows arriving meanwhile are not laid out mid-motion.
-    @State private var settled: String?
+private struct ListGrip: View {
+    let total: CGFloat
+    /// Nil while the list is put away.
+    let width: ListWidth?
+    let onChange: (ListWidth?) -> Void
+    /// The share the drag began at.
+    @State private var start: Double?
 
     var body: some View {
-        let level = PaneLevel(viewer.state)
-        let st = viewer.state
-        GeometryReader { g in
-            ZStack {
-                layer(.room, at: level, width: g.size.width) { room }
-                layer(.list, at: level, width: g.size.width) { ListPane(viewer: viewer) }
-                layer(.session, at: level, width: g.size.width) {
-                    // A closed session's rows stay until the next one opens (`backToList`): the
-                    // pane slides them out as they were, and nothing is torn down while it moves.
-                    if st.shownKey != nil {
-                        // A closed session keeps its rows on the way out.
-                        SessionPane(viewer: viewer, exit: .trailing, back: { viewer.paneBack() },
-                                    showsRows: st.openKey == nil || settled == st.openKey)
-                            .environment(\.narrowPane, true)
-                    }
+        Capsule().fill(start == nil ? Palette.placeholder : Palette.brand)
+            .frame(width: 5, height: 56)
+            .frame(width: Self.size.width, height: Self.size.height)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { v in
+                    let from = start ?? width?.share ?? 0
+                    if start == nil { start = from }
+                    let to = ListWidth.settle(from + v.translation.width / total)
+                    if to != width { onChange(to) }
                 }
+                .onEnded { _ in start = nil })
+            .sensoryFeedback(.selection, trigger: width) { _, _ in start != nil }
+            // Put away, it stays only for the drag that did it, which can still bring the list back.
+            .opacity(width == nil && start == nil ? 0 : 1)
+            .allowsHitTesting(width != nil || start != nil)
+            .accessibilityElement()
+            .accessibilityHidden(width == nil)
+            .accessibilityLabel(String(localized: "会话列表宽度"))
+            .accessibilityAdjustableAction { d in
+                let all = ListWidth.allCases
+                guard let width, let i = all.firstIndex(of: width) else { return }
+                let to = i + (d == .increment ? 1 : -1)
+                if all.indices.contains(to) { onChange(all[to]) }
             }
-        }
-        // Cut the neighbouring levels at the sides only: backgrounds and rows run on under the
-        // home indicator and the status bar, as 多多 does beside them.
-        .mask { Rectangle().ignoresSafeArea(edges: .vertical) }
-        .animation(PaneLevel.slide, value: level)
-        .onAppear { settled = st.openKey }
-        .onChange(of: st.openKey) { _, key in
-            guard let key else { return }
-            settled = nil
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(PaneLevel.slideSeconds))
-                guard viewer.state.openKey == key else { return }
-                withAnimation { settled = key }
-            }
-        }
     }
 
-    /// One level's place on the strip. Every level stays built, so a move only slides the strip;
-    /// a level off screen is marked so its animations pause.
-    private func layer<C: View>(_ rank: PaneLevel, at level: PaneLevel, width: CGFloat,
-                                @ViewBuilder content: () -> C) -> some View {
-        content()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .offset(x: CGFloat(rank.rawValue - level.rawValue) * width)
-            .allowsHitTesting(rank == level)
-            .accessibilityHidden(rank != level)
-            .environment(\.offstage, rank != level)
-    }
-}
-
-extension SessionViewer {
-    /// Back from a session in the foldable's pane to the list.
-    func paneBack() {
-        withAnimation(PaneLevel.slide) { backToList() }
-    }
-}
-
-/// The session list in the foldable's pane. It is the pane's list root: no ‹; the room row, the
-/// sessions button and a swipe back toward the outer edge return to the room.
-@available(iOS 27.1, *)
-private struct ListPane: View {
-    @ObservedObject var viewer: SessionViewer
-
-    var body: some View {
-        SessionDrawer(viewer: viewer, inPane: true)
-            .modifier(SwipeBack(action: { viewer.showRoom() }))
-    }
+    /// Touch area around the grip, across the line: a fingertip wide (44 pt), and tall enough to
+    /// find without aiming. Display only.
+    static let size = CGSize(width: 44, height: 160)
 }
 
 /// Half-folded on a surface: the upright half only displays the room; everything touched is in
@@ -260,7 +176,7 @@ private struct TabletopScreen: View {
             GeometryReader { g in
                 Group {
                     if open {
-                        SessionPane(viewer: viewer, exit: .bottom, header: true).transition(.move(edge: .bottom))
+                        SessionPane(viewer: viewer, onPullDown: { viewer.closeSession() }).transition(.move(edge: .bottom))
                     } else {
                         ThreadColumn(sheet: $sheet).transition(.move(edge: .top))
                     }
@@ -271,7 +187,8 @@ private struct TabletopScreen: View {
             // softly under it instead of being cut at the controls.
             .safeAreaBar(edge: .top, spacing: 0) { Rectangle().fill(Palette.hairline).frame(height: 0.5) }
             .scrollEdgeEffectStyle(.soft, for: .top)
-            .clipped()
+            // Cut at the fold only: the drawer runs on under the home indicator.
+            .mask { Rectangle().ignoresSafeArea(edges: .bottom) }
         }
         .background(Palette.background.ignoresSafeArea())
         .animation(.smooth(duration: 0.4), value: viewer.state.openKey)
@@ -298,58 +215,36 @@ private struct TentScreen: View {
                 }
                 .overlay { if model.holding { HoldOverlay() } }
             }
+            // Something shared into the app lands in the composer, which is not on this screen.
+            .onChange(of: model.sharesTaken) { _, _ in thread = true }
     }
 }
 
-/// An opened session in a pane: read-only, with the notify bar when it takes notifications. It
-/// leaves by `exit`, and a swipe toward that edge closes it.
+/// An opened session under its own title: beside the list, or on the table, where it rises from
+/// the bottom and pulling its top down closes it.
 @available(iOS 27.1, *)
 private struct SessionPane: View {
-    @EnvironmentObject var model: AppModel
     @ObservedObject var viewer: SessionViewer
-    var exit: Edge
-    /// Where ‹ and the swipe go: the room thread unless given.
-    var back: (() -> Void)?
-    /// Off while the pane slides the session in: the loading mark stands in for the rows.
-    var showsRows = true
-    /// Off where the navigation bar already names the session.
-    var header: Bool = false
+    var onPullDown: (() -> Void)?
+    @Environment(\.showList) private var showList
 
     var body: some View {
-        let close = back ?? { viewer.closeSession() }
         VStack(spacing: 0) {
-            if exit == .bottom {
+            if onPullDown != nil {
                 Capsule().fill(Palette.placeholder).frame(width: 44, height: 5)
-                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity).padding(.top, 8)
                     .accessibilityHidden(true)
             }
-            if header || exit == .trailing {
-                HStack(spacing: 12) {
-                    if exit == .trailing {
-                        // The same glass button as the navigation bar's back.
-                        Button(action: close) {
-                            Image(systemName: "chevron.left").font(.body.weight(.medium)).frame(width: 30, height: 30)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .tint(Palette.text)
-                        .accessibilityLabel(back == nil ? String(localized: "回到房间") : String(localized: "回到会话列表"))
-                    }
-                    SessionTitle(viewer: viewer).fixedSize()
-                    Spacer(minLength: 0)
-                }
+            HStack(spacing: 12) {
+                if let showList { ListButton(label: String(localized: "会话列表"), action: showList) }
+                SessionTitle(viewer: viewer, alignment: .leading)
+            }
+                .frame(maxWidth: .infinity, minHeight: RoomStrip.height, alignment: .leading)
                 .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-            }
-            SessionThreadView(viewer: viewer, showsRows: showsRows,
-                              onSwipeBack: exit == .trailing ? close : nil,
-                              onPullDown: exit == .bottom ? close : nil)
-            // The shown session: closing slides the pane out as it was, the bar included.
-            if model.notifyEnabled, let s = viewer.state.shownSession, s.notify {
-                NotifyBar(viewer: viewer, session: s)
-            }
+                .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 0.5) }
+            SessionColumn(viewer: viewer, onPullDown: onPullDown)
         }
-        .background(Palette.cell.ignoresSafeArea())
+        .background(Palette.background.ignoresSafeArea())
     }
 }
 
@@ -367,7 +262,12 @@ private struct BottomDrawer: View {
                 DrawerScrim(viewer: viewer, opacity: 0.18)
                 SessionDrawer(viewer: viewer)
                     .frame(height: height)
-                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
+                    .mask {
+                        UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
+                            .ignoresSafeArea(edges: .bottom)
+                    }
+                    // One shadow for the panel, not one per row.
+                    .compositingGroup()
                     .shadow(color: .black.opacity(0.15), radius: 12, y: -4)
                     .transition(.move(edge: .bottom))
             }
@@ -375,37 +275,4 @@ private struct BottomDrawer: View {
         // Closed, the overlay is empty and lets every touch through.
         .allowsHitTesting(viewer.state.drawerOpen)
     }
-}
-
-/// Drag up to fold the room into its band, down to open it again; a tap toggles.
-@available(iOS 27.1, *)
-private struct RoomHandle: View {
-    @Binding var collapsed: Bool
-    @Binding var drag: CGFloat
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Capsule().fill(Palette.placeholder).frame(width: 44, height: 5)
-            Text(collapsed ? String(localized: "下拉展开") : String(localized: "上推收起"))
-                .font(.caption2).foregroundStyle(Palette.tertiary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .gesture(DragGesture()
-            .onChanged { drag = $0.translation.height }
-            .onEnded { v in
-                if v.translation.height < -Self.toggle { collapsed = true }
-                if v.translation.height > Self.toggle { collapsed = false }
-                drag = 0
-            })
-        .onTapGesture { collapsed.toggle() }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(collapsed ? String(localized: "展开房间") : String(localized: "收起房间"))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { collapsed.toggle() }
-    }
-
-    /// A drag this long folds or unfolds the room. Display only.
-    private static let toggle: CGFloat = 60
 }

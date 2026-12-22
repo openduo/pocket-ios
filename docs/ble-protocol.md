@@ -60,8 +60,8 @@ code; the app opens it from a tap, a scan or the pasteboard.
   `/api/pair`; it never posts a message without a token.
 
 Session viewer (`scope` `sessions` or `notify`). Over the same `/live` connection the app sends
-`{"type":"sessions_watch","open":<key>|null}` while its drawer or an opened session shows, again
-after each reconnect, and `{"type":"sessions_unwatch"}` once both are closed or the app leaves the
+`{"type":"sessions_watch","open":<key>|null}` while the session list or an opened session shows (on the open iPhone Duo in landscape, as long as the
+list is not put away), again after each reconnect, and `{"type":"sessions_unwatch"}` once neither does or the app leaves the
 foreground. The channel answers `sessions` (the whole list), `session_rows` (`initial` replaces
 the thread, other rows append, a row with a shown `id` replaces it, `gap` puts a marker before
 them) and `sessions_error` (`forbidden` or `unavailable`). The viewer keeps rows in memory only
@@ -70,7 +70,7 @@ while a session is open. A row of kind `notify` is a notification delivered from
 notification card, not a chat bubble.
 
 Notifications (`scope` `notify`). A listed session with `notify: true` (a chat session, or a job
-kept alive between runs) shows a notify bar instead of a composer. The app sends
+kept alive between runs) shows a notification input instead of the room's composer. The app sends
 `{"type":"session_notify","id":<uuid>,"key":<session key>,"text":<text>}`, one at a time, and the
 channel answers `{"type":"session_notify_result","id":…,"ok":true}` or `ok:false` with `reason`
 `forbidden`, `not_notifiable`, `not_found` or `failed`. The channel names the sender to the

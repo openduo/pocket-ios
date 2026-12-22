@@ -124,7 +124,7 @@ extension SightPosture {
         case .tabletop: .tabletop(camerasUp: camerasUp)
         case .tent: halfOpen || charging ? .tent : .hand
         case .phone: .hand
-        case .side, .stacked: .open
+        case .side, .full: .open
         }
     }
 }

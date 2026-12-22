@@ -24,14 +24,25 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertEqual(choose(true, false, 951, 669, fold), .side)
     }
 
-    func testOpenFlatPortraitStacksAtTheMiddle() {
-        XCTAssertEqual(choose(true, false, 669, 951), .stacked(top: 475.5, gap: 0))
+    func testOpenFlatPortraitIsOneFullConversation() {
+        XCTAssertEqual(choose(true, false, 669, 951), .full)
+        XCTAssertTrue(DuoLayout.full.roomInline)
     }
 
     func testAHorizontalFoldIsTabletopWhateverTheSizeClasses() {
         let fold = DuoLayout.Fold(x: 0, y: 470, width: 669, height: 12)
         XCTAssertEqual(choose(true, false, 669, 951, fold), .tabletop(top: 470, gap: 12))
         XCTAssertTrue(DuoLayout.tabletop(top: 470, gap: 12).roomInline)
+    }
+
+    func testTheListRestsAtOneOfThreeWidthsOrIsPutAway() {
+        XCTAssertEqual(ListWidth.settle(0.29), .narrow)
+        XCTAssertEqual(ListWidth.settle(0.34), .medium)
+        XCTAssertEqual(ListWidth.settle(0.45), .half)
+        XCTAssertEqual(ListWidth.settle(0.2), .narrow)
+        XCTAssertNil(ListWidth.settle(0.1), "past the narrowest it is put away")
+        XCTAssertEqual(ListWidth.settle(0.9), .half, "never more than half")
+        XCTAssertNil(ListWidth.settle(-1))
     }
 
     // MARK: last exchange

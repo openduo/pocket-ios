@@ -55,6 +55,8 @@ final class AppModel: ObservableObject {
     @Published var tailnet = TailnetStatus.unknown
     @Published var settings = ChannelSettings.load()
     @Published var ambientExpanded = false
+    /// Counts the times shared content was moved into the composer; a screen without the composer opens it.
+    @Published var sharesTaken = 0
     @Published var draftText = ""
     /// The DuoDuo message the next typed send replies to (long-press 「回复」).
     @Published var quote: String?

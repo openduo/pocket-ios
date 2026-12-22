@@ -78,6 +78,11 @@ enum Keys {
     static let replyMemory = "reply.memory"
     /// Composer input mode: true = hold-to-talk, false = keyboard. Absent = hold-to-talk.
     static let composerVoice = "composer.voice"
+    /// `SeenSessions` as JSON: how far each session was read, for the list's marks.
+    static let seenSessions = "sessions.seen"
+    /// The session list beside the conversation: its width (`ListWidth`), and put away or not.
+    static let listWidth = "list.width"
+    static let listHidden = "list.hidden"
 }
 
 /// Audio choices from Settings › 声音.
