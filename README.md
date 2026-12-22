@@ -13,14 +13,22 @@ answer comes back to the phone and the Passport screen. Product page:
   <img src="docs/screens/passport.png" alt="The Passport screen: hold OK to talk, listening, thinking with the transcript, and DuoDuo's answer" width="80%">
 </p>
 <p align="center">
-  <img src="docs/screens/duo.png" alt="DuoDuo Pocket on iPhone Duo: open flat with the conversation beside the room, and half folded on a table with the room above the fold" width="80%">
+  <img src="docs/screens/duo.png" alt="DuoDuo Pocket on iPhone Duo: open flat with the session list beside an opened session, and half folded on a table with the room above the fold" width="80%">
 </p>
 <p align="center"><sub>The app with its built-in demo content, on iPhone and on iPhone Duo (simulator), and the Passport running the pocket firmware.</sub></p>
 
-- A native SwiftUI conversation with 多多 for one room: text, photos and files, hold-to-talk,
+- A native SwiftUI conversation with 多多 for one room: text, photos, videos and files, hold-to-talk,
   and an ambient mode in which the phone listens to the room and speaks the answers
   (`docs/design/native-app.md`). History comes from the channel and is cached for offline reading.
+- 多多's other sessions, read-only: which are running and with what tool, who wrote a group message
+  and what it answers. A phone paired with the `sessions` scope can view them; with `notify` it can
+  also send one a notification.
+- On iPhone Duo the session list stays beside the conversation when open flat, at one of three
+  widths or put away; half folded or standing, the phone is a display for the room
+  (`docs/design/iphone-duo.md`).
+- A text message can be shared as text or as an image set for reading, long ones over several pages.
 - The app reaches the channel over an embedded Tailscale node (tsnet, userspace); no VPN profile.
+  It connects only to devices of your own tailnet.
 - The Passport (a FoloToy AI Passport running the `openduo/pocket-passport` firmware) streams
   Opus over BLE while its button is held; the app uploads one voice note per press, tells the
   Passport the transcript, and forwards the answer to its screen.
@@ -110,6 +118,7 @@ Passport ──BLE──▶ PassportLink ─▶ PocketEngine ─▶ RESULT / REP
 ## Docs
 
 - `docs/design/native-app.md` — product UI design and decisions.
+- `docs/design/iphone-duo.md` — the layouts on iPhone Duo.
 - `docs/ble-protocol.md` — the Passport link and voice-note contract, as implemented.
 - `docs/constants.md` — every constant with its basis.
 - `docs/opus.md` — libopus build choice.
@@ -117,7 +126,7 @@ Passport ──BLE──▶ PassportLink ─▶ PocketEngine ─▶ RESULT / REP
 
 ## Security
 
-See `SECURITY.md`. The app talks only to a channel on your own tailnet.
+See `SECURITY.md` and `PRIVACY.md`. The app talks only to a channel on your own tailnet.
 
 ## License
 

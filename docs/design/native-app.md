@@ -726,6 +726,7 @@ not part of the repository.
 | `duoduo-files` | a file row from 多多 |
 | `attachments` | image and file rows, composer chips with upload progress |
 | `ambient-call` / `ambient-chat` / `ambient-tool` | ambient full view while speaking; minimised pill with heard rows; a long tool step |
+| `sessions` | session list with a running job and new activity; an opened session with a quote, a note and notifications |
 | `passport-sheet` / `passport-pair` | device status and latest reply; numeric-comparison pairing |
 | `settings` | settings list |
 | `onboard-tailnet` / `onboard-connect` | onboarding steps 1 and 2 |

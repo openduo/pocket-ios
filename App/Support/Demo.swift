@@ -313,7 +313,8 @@ enum Demo {
             for (i, l) in [("V1", L("多多，帮我想想周末带孩子去哪", "DuoDuo, where should we take the kids this weekend?")), ("V2", L("别太远，开车一小时以内", "Not too far, under an hour's drive")), ("V1", L("最好有草坪", "Somewhere with grass")), ("V2", L("带上野餐垫", "Bring the picnic blanket")), ("V1", L("那就这么定", "Let's do that"))].enumerated() {
                 entries.append(ImlogEntry(at: at(0, 19, 2 + i), speaker: l.0, kind: "human", text: l.1))
             }
-            turn.handle(frame: ["type": "answer_final", "speech_id": "c-x", "message_ids": [], "text": L("一小时车程内有三个适合孩子的：奥森的儿童乐园、温榆河公园的草坪，还有北京植物园…", "Three kid-friendly spots within an hour: the Olympic Forest Park playground, the Wenyu River Park lawns, and the Botanical Garden…")])
+            turn.handle(frame: ["type": "answer_final", "speech_id": "c-x", "message_ids": [], "text": L("一小时车程内有三个适合孩子的：奥森的儿童乐园、温榆河公园的草坪，还有北京植物园…", "Three kid-friendly spots within an hour: the Olympic Forest Park playground, the Wenyu River Park lawns, and the Botanical Garden…")],
+                        now: ThreadBuilder.parse(at(0, 19, 7)) ?? Date())
             chat.lastHeard = L("V1  多多，帮我想想周末带孩子去哪", "V1  DuoDuo, where should we take the kids this weekend?")
             m.ambient = AmbientSnapshot(phase: .listening, speaking: true, speakingFiller: false, aec: true, route: String(localized: "扬声器"))
             m.ambientExpanded = screen == "ambient-call"
