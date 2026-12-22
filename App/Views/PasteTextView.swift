@@ -11,6 +11,8 @@ struct PasteTextView: UIViewRepresentable {
     @Binding var text: String
     @Binding var focused: Bool
     var maxLines: Int
+    /// Changes with each send: the field then shows `text` even if a composition is open.
+    var sends: Int
     /// Raw image data with its type, in pasteboard order.
     var onPasteImages: ([(data: Data, type: UTType)]) -> Void
 
@@ -30,6 +32,10 @@ struct PasteTextView: UIViewRepresentable {
 
     func updateUIView(_ v: PastingTextView, context: Context) {
         v.onPasteImages = onPasteImages
+        if context.coordinator.sends != sends {
+            context.coordinator.sends = sends
+            context.coordinator.endComposition(of: v)
+        }
         // Never overwrite while the input method is composing (pinyin in progress).
         if v.text != text, v.markedTextRange == nil { v.text = text }
         if focused, !v.isFirstResponder {
@@ -52,9 +58,25 @@ struct PasteTextView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: PasteTextView
-        init(_ parent: PasteTextView) { self.parent = parent }
+        /// The last `sends` the field acted on.
+        var sends: Int
+        private var endingComposition = false
+
+        init(_ parent: PasteTextView) {
+            self.parent = parent
+            sends = parent.sends
+        }
+
+        /// Commits the open composition without reporting it: the text was already sent.
+        func endComposition(of v: UITextView) {
+            guard v.markedTextRange != nil else { return }
+            endingComposition = true
+            v.unmarkText()
+            endingComposition = false
+        }
 
         func textViewDidChange(_ v: UITextView) {
+            guard !endingComposition else { return }
             parent.text = v.text
             v.invalidateIntrinsicContentSize()
         }

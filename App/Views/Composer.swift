@@ -54,7 +54,8 @@ struct Composer: View {
                 if holdToTalk {
                     HoldToTalkBar()
                 } else {
-                    PasteTextView(text: $model.draftText, focused: $focused, maxLines: 6) { images in
+                    PasteTextView(text: $model.draftText, focused: $focused, maxLines: 6,
+                                  sends: model.sentCount) { images in
                         for (i, image) in images.enumerated() {
                             let name = String(localized: "粘贴-\(stamp())-\(i + 1).\(image.type.preferredFilenameExtension ?? "png")")
                             model.addImported(name: name, type: image.type, data: image.data)
