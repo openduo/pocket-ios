@@ -112,6 +112,10 @@ final class ConversationStore: @unchecked Sendable {
         // Try-it mode keeps its room in a temporary directory that is removed on exit.
         let base = TryMode.active ? TryMode.cacheBase
             : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        // The channel holds the history; a new phone loads it from there.
+        do { try LocalOnly.directory(base.appendingPathComponent("rooms", isDirectory: true)) } catch {
+            AppLog.shared.log("backup_exclusion_error", ["dir": "rooms", "err": "\(error)"])
+        }
         let id = ReplyTracker.replyID("\(settings.host.lowercased())|\(settings.room)")
         let dir = base.appendingPathComponent("rooms/\(String(id, radix: 16))", isDirectory: true)
         roomDir = dir

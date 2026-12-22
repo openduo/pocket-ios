@@ -53,6 +53,11 @@ final class Tailnet: @unchecked Sendable {
             let t0 = CPUClock.uptime()
             TsbridgeSetLogging(Self.networkLog)
             TsbridgeSetEventHandler(events)
+            // The node's private key is this phone's identity: a restored copy would be the same node
+            // twice, so a new phone logs in instead.
+            do { try LocalOnly.directory(URL(fileURLWithPath: stateDir, isDirectory: true)) } catch {
+                AppLog.shared.log("backup_exclusion_error", ["dir": "tsnet", "err": "\(error)"])
+            }
             var err: NSError?
             TsbridgeStart(stateDir, Tailnet.hostname, &err)
             if let err {
