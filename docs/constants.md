@@ -37,7 +37,7 @@ probes on an iPhone XS Max and the Passport during development.
 | `AppModel.holdMinimum` (phone hold-to-talk) | 300 ms | fixed, named | decision Q4 (design §4.6): the same threshold the Passport firmware applies; a shorter release shows 「按住说话」 and sends nothing |
 | Max press length | none | — | memory is ~3 KB/s of Opus; presses longer than 15 s must work |
 | UI refresh | 1 s, foreground only | display | no effect on link or uploads |
-| Go HTTP transport timeouts | Go `DefaultTransport` defaults | inherited | only the dialer is replaced by tsnet |
+| Go HTTP transport timeouts | Go `DefaultTransport` defaults | inherited | only the dialer is replaced: tsnet, to devices of the tailnet only (`Bridge/tsbridge/dial.go`) |
 | `/live` socket read limit | 1 MiB | fixed (Go) | the channel's own WebSocket `maxPayload` (`1 << 20`) |
 | `/live` socket close | immediate (`CloseNow`), no closing handshake | fixed | the socket being replaced has usually sat through a suspension; a graceful close waited on coder/websocket's 5 s timeouts for a peer that was gone |
 | tsnet hostname | `duoduo-pocket` | fixed | node name shown in the tailnet admin console |

@@ -541,7 +541,9 @@ struct Banners: View {
                     TailnetLogin.shared.start(model.tailnet)
                 }
             } else if model.chat.connection == .offline {
-                Banner(icon: "wifi.slash", title: String(localized: "连不上多多"), detail: cachedText, action: String(localized: "重试")) {
+                Banner(icon: "wifi.slash", title: String(localized: "连不上多多"),
+                       detail: model.chat.hostNotOnTailnet
+                           ? String(localized: "主机不在你的 Tailscale 网络里，没有向它发送任何内容。检查主机是否已登录 Tailscale。") : cachedText, action: String(localized: "重试")) {
                     PocketEngine.shared.connectionLost()
                 }
             } else if model.chat.room?.daemonOK == false {

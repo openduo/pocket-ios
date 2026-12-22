@@ -15,6 +15,16 @@ public enum TransportFailure: Error, Equatable {
     case notConnected(String)
     /// Dial, TLS, timeout or a dropped connection.
     case network(String)
+    /// The target is not a device on the user's tailnet; nothing was sent to it.
+    case notOnTailnet
+
+    /// The bridge's error text for such a target (`ErrNotOnTailnet` in Bridge/tsbridge/dial.go).
+    static let notOnTailnetPrefix = "tsbridge: not on the tailnet"
+
+    /// The failure behind an error text of the bridge.
+    public static func of(bridge message: String) -> TransportFailure {
+        message.hasPrefix(notOnTailnetPrefix) ? .notOnTailnet : .network(message)
+    }
 }
 
 /// How a voice note's upload ended. Acceptance (202) is not the transcript: the text and the
@@ -155,6 +165,7 @@ public struct VoiceUploader: Sendable {
                 switch f {
                 case .notConnected(let why): report.outcome = .notConnected(why)
                 case .network(let why): report.outcome = .notConnected(why)
+                case .notOnTailnet: report.outcome = .notConnected("not on the tailnet")
                 }
             } catch {
                 report.trail.append("\(error)")

@@ -44,6 +44,8 @@ final class PairingFlow: ObservableObject {
                     AppLog.shared.log("pair_error", ["err": why])
                     fail(String(localized: "配对失败：\(why)"), spent: false)
                 }
+            } catch ChannelError.notOnTailnet {
+                fail(String(localized: "\(link.host) 不在你的 Tailscale 网络里，没有向它发送任何内容。多多随身只和这个网络里的设备配对。"), spent: false)
             } catch {
                 fail(String(localized: "连不上 \(link.host)：\(String(describing: error))"), spent: false)
             }

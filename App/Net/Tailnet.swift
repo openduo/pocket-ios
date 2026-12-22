@@ -179,7 +179,7 @@ final class Tailnet: @unchecked Sendable {
         let target = targetSnapshot()
         var err: NSError?
         let res = TsbridgeDo(method, path, hdr, body, Int64(timeout * 1000), &err)
-        if let err { throw TransportFailure.network(err.localizedDescription) }
+        if let err { throw TransportFailure.of(bridge: err.localizedDescription) }
         guard let res else { throw TransportFailure.network("no response") }
         let data = res.body ?? Data()
         // A 401 `unauthorized`: the token is gone, and every caller stops until the user pairs.
@@ -209,7 +209,7 @@ extension Tailnet {
         defer { request.end() }
         var err: NSError?
         let res = TsbridgeStream(request.id, method, path, hdr, body, request, &err)
-        if let err { throw TransportFailure.network(err.localizedDescription) }
+        if let err { throw TransportFailure.of(bridge: err.localizedDescription) }
         guard let res else { throw TransportFailure.network("no response") }
         let data = res.body ?? Data()
         if DeviceAuth.isUnauthorized(status: res.status, body: data) { rejected(under: target, "http") }
@@ -326,7 +326,7 @@ final class LiveSocket: NSObject, TsbridgeLiveHandlerProtocol, @unchecked Sendab
             if DeviceAuth.isUnauthorizedOpenError(err.localizedDescription) {
                 Tailnet.shared.rejected(under: target, "live_open")
             }
-            throw TransportFailure.network(err.localizedDescription)
+            throw TransportFailure.of(bridge: err.localizedDescription)
         }
         liveTarget.withLock { $0 = target }
     }

@@ -4048,6 +4048,26 @@
           }
         }
       }
+    },
+    "主机不在你的 Tailscale 网络里，没有向它发送任何内容。检查主机是否已登录 Tailscale。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The host is not on your Tailscale network, so nothing was sent to it. Check that it is signed in to Tailscale."
+          }
+        }
+      }
+    },
+    "%@ 不在你的 Tailscale 网络里，没有向它发送任何内容。多多随身只和这个网络里的设备配对。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is not on your Tailscale network, so nothing was sent to it. DuoDuo Pocket pairs only with devices on that network."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

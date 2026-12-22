@@ -66,6 +66,9 @@ func (t chanTarget) authorize(h http.Header) {
 
 func (t chanTarget) hostPort() string {
 	if (t.TLS && t.Port == 443) || (!t.TLS && t.Port == 80) || t.Port == 0 {
+		if strings.Contains(t.Host, ":") {
+			return "[" + t.Host + "]" // an IPv6 address
+		}
 		return t.Host
 	}
 	return net.JoinHostPort(t.Host, fmt.Sprint(t.Port))
@@ -158,6 +161,10 @@ func Start(stateDir, hostname string) error {
 	if srv != nil {
 		return nil
 	}
+	if simulated {
+		useDialer(dialLoopback)
+		return nil
+	}
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return err
 	}
@@ -183,12 +190,18 @@ func Start(stateDir, hostname string) error {
 	go watchStatus(s)
 	// One shared transport so connections are reused. Go's DefaultTransport
 	// timeouts are kept; only the dialer changes.
+	useDialer(tailnetDialer(s))
+	return nil
+}
+
+// useDialer makes the transport of every request and of the /live socket. The
+// caller holds mu.
+func useDialer(dial func(ctx context.Context, network, addr string) (net.Conn, error)) {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
-	t.DialContext = s.Dial
+	t.DialContext = dial
 	tr = t
 	client = &http.Client{Transport: t}
-	return nil
 }
 
 func server() (*tsnet.Server, error) {
@@ -222,6 +235,10 @@ type status struct {
 // tailnet IPs and DNS name.
 func Status() string {
 	out := status{}
+	if simulated {
+		out.BackendState = ipn.Running.String()
+		return mustJSON(out)
+	}
 	s, err := server()
 	if err != nil {
 		out.BackendState = "NotStarted"
@@ -268,6 +285,9 @@ func Logout() error {
 
 // Up blocks until the backend reports Running or the timeout elapses.
 func Up(timeoutMs int64) error {
+	if simulated {
+		return nil
+	}
 	s, err := server()
 	if err != nil {
 		return err
@@ -378,7 +398,7 @@ func Do(method, path, headersJSON string, body []byte, timeoutMs int64) (*Respon
 	req.ContentLength = int64(len(body))
 	res, err := c.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, refusal(err)
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(res.Body)

@@ -7,17 +7,21 @@ import PocketCore
 enum ChannelError: Error, Equatable, CustomStringConvertible {
     /// No response: tailnet down, dial, TLS or timeout. The message is sent again when online.
     case transport(String)
+    /// The host is not a device on the user's tailnet; nothing was sent to it.
+    case notOnTailnet
     /// The channel answered with an error status.
     case http(Int, String)
 
     var description: String {
         switch self {
         case .transport(let s): "transport: \(s)"
+        case .notOnTailnet: "not on the tailnet"
         case .http(let c, let s): "\(c) \(s)"
         }
     }
 
-    var isTransport: Bool { if case .transport = self { true } else { false } }
+    /// No request reached the channel, or no response came back.
+    var isTransport: Bool { if case .http = self { false } else { true } }
 }
 
 /// Typed calls to the channel HTTP API over tsnet (design §6). Blocking Go calls run on a
@@ -36,6 +40,7 @@ struct ChannelClient: Sendable {
         } catch let f as TransportFailure {
             switch f {
             case .notConnected(let s), .network(let s): throw ChannelError.transport(s)
+            case .notOnTailnet: throw ChannelError.notOnTailnet
             }
         }
     }

@@ -100,6 +100,10 @@ Passport ──BLE──▶ PassportLink ─▶ PocketEngine ─▶ RESULT / REP
   synthesized speech in real time, KEEPALIVE until REPLY_DONE). Commands go to `logs/control`.
 - `Tools/mock-channel` answers `/api/messages`, `/live`, `/api/imlog` and `/api/state` with fake
   transcripts, for testing the upload/reply path without a channel.
+  The app connects only to devices of its tailnet, so listen on the Mac's tailnet address; or, in
+  the iOS Simulator without a Tailscale login, build the bridge with
+  `scripts/build-tsbridge.sh sim` and pair with `127.0.0.1`. That bridge has a simulator slice
+  only: run `scripts/build-tsbridge.sh` again before a device build.
 - Use a phone that does not share an Apple ID with the Mac: Continuity holds its own LE link to
   the Mac and can block connects.
 

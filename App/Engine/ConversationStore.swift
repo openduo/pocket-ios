@@ -34,6 +34,8 @@ struct ChatSnapshot: Equatable {
     var configured = false
     /// Which side must be upgraded, when the channel said so.
     var upgrade: UpgradeNotice?
+    /// Offline because the host is not a device on the user's tailnet.
+    var hostNotOnTailnet = false
 }
 
 /// The single source of the thread (design §9): offline cache + live frames + outbox. Shared by
@@ -68,6 +70,7 @@ final class ConversationStore: @unchecked Sendable {
     private var notes: [(at: Date, text: String)] = []
     private var room: RoomState?
     private var connection = ChatSnapshot.Connection.connecting
+    private var hostNotOnTailnet = false
     private var lastHeard: String?
     private var older = ChatSnapshot.Older.idle
     /// The first day the thread shows. Set to the newest cached day with rows and moved
@@ -218,10 +221,12 @@ final class ConversationStore: @unchecked Sendable {
         }
     }
 
-    func connectFailed() {
+    /// `notOnTailnet`: the bridge refused the host, which is not a device on the user's tailnet.
+    func connectFailed(notOnTailnet: Bool = false) {
         queue.async { [self] in
-            guard connection != .offline else { return }
+            guard connection != .offline || hostNotOnTailnet != notOnTailnet else { return }
             connection = .offline
+            hostNotOnTailnet = notOnTailnet
             changed()
         }
     }
@@ -590,6 +595,7 @@ final class ConversationStore: @unchecked Sendable {
         s.lastHeard = lastHeard
         s.older = older
         s.upgrade = upgrade
+        s.hostNotOnTailnet = connection == .offline && hostNotOnTailnet
         snapLock.lock()
         snap = s
         snapLock.unlock()

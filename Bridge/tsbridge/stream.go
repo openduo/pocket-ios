@@ -77,7 +77,7 @@ func Stream(id int64, method, path, headersJSON string, body []byte, h StreamHan
 	req.ContentLength = int64(len(body))
 	res, err := c.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, refusal(err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {

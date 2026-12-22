@@ -88,3 +88,11 @@ final class PairingTests: XCTestCase {
         XCTAssertFalse(DeviceAuth.isUnauthorizedOpenError("dial tcp: i/o timeout"))
     }
 }
+
+final class TransportFailureTests: XCTestCase {
+    func testHostOutsideTheTailnetIsToldFromAnOrdinaryFailure() {
+        XCTAssertEqual(TransportFailure.of(bridge: "tsbridge: not on the tailnet: Get \"https://h/api/state\": tsbridge: not on the tailnet"),
+                       .notOnTailnet)
+        XCTAssertEqual(TransportFailure.of(bridge: "Get \"https://h/\": EOF"), .network("Get \"https://h/\": EOF"))
+    }
+}

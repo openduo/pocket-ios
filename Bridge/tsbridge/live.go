@@ -110,7 +110,7 @@ func LiveOpen(path, headersJSON string, timeoutMs int64) error {
 		if res != nil && res.StatusCode == http.StatusUnauthorized {
 			return fmt.Errorf("%s: %w", ErrLiveUnauthorized, err)
 		}
-		return err
+		return refusal(err)
 	}
 	// Channel frames carry whole answers; the library default read limit is
 	// far below that. The channel caps its own frames at 1 MiB (`maxPayload`).

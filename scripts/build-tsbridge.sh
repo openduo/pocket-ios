@@ -3,8 +3,12 @@
 # SPDX-License-Identifier: FSL-1.1-Apache-2.0
 
 # Binds Bridge/tsbridge (tsnet, native requests, the /live socket) into
-# Vendor/Tsbridge.xcframework with gomobile. Needs Go and gomobile/gobind in
-# PATH or ~/go/bin. GOPROXY may be overridden for the local network.
+# Vendor/Tsbridge.xcframework with gomobile.
+#   scripts/build-tsbridge.sh        the bridge the app ships with
+#   scripts/build-tsbridge.sh sim    simulator slice only, for Tools/mock-channel on 127.0.0.1 without
+#                                    a Tailscale login (Bridge/tsbridge/sim.go); a device build or an
+#                                    archive fails to link until the first form has run again
+# Needs Go and gomobile/gobind in PATH or ~/go/bin. GOPROXY may be overridden for the local network.
 #
 # Two Tailscale files are replaced at build time with the patched copies in
 # Bridge/tailscale-patches/tailscale (see the README there). The
@@ -15,6 +19,11 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export PATH="$PATH:$HOME/go/bin"
 OUT="$ROOT/Vendor/Tsbridge.xcframework"
 PATCHES="$ROOT/Bridge/tailscale-patches/tailscale"
+case "${1:-}" in
+'') TARGET=ios,iossimulator TAGS= ;;
+sim) TARGET=iossimulator TAGS=pocketsim ;;
+*) echo "usage: $0 [sim]" >&2; exit 2 ;;
+esac
 cd "$ROOT/Bridge/tsbridge"
 
 go mod download tailscale.com
@@ -41,5 +50,5 @@ go mod edit -replace "tailscale.com=$WORK/tailscale.com"
 
 mkdir -p "$ROOT/Vendor"
 rm -rf "$OUT"
-gomobile bind -target ios,iossimulator -iosversion 17.0 -o "$OUT" .
+gomobile bind -target "$TARGET" -tags "$TAGS" -iosversion 17.0 -o "$OUT" .
 echo "built $OUT"

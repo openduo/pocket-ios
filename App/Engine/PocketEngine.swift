@@ -583,6 +583,7 @@ final class PocketEngine: @unchecked Sendable {
             let t0 = CPUClock.uptime()
             var opened = false
             var failure: String?
+            var notOnTailnet = false
             // A connection opened with the other `audio` switch is replaced too.
             if !(live.isOpen && AmbientController.shared.liveAudioCurrent && live.ping(timeout: tuning.pingTimeout)) {
                 let since = ConversationStore.shared.cursor()
@@ -598,6 +599,7 @@ final class PocketEngine: @unchecked Sendable {
                     SessionViewer.shared.liveOpened()
                 } catch {
                     failure = "\(error)"
+                    notOnTailnet = error as? TransportFailure == .notOnTailnet
                 }
             }
             // Room status (health, limits, date) for the conversation screen. A Passport's
@@ -610,7 +612,7 @@ final class PocketEngine: @unchecked Sendable {
                     failure = "state request failed"
                 }
             }
-            if failure != nil { ConversationStore.shared.connectFailed() }
+            if failure != nil { ConversationStore.shared.connectFailed(notOnTailnet: notOnTailnet) }
             queue.async { [self] in
                 liveBusy = false
                 if let again = liveRecheck {
