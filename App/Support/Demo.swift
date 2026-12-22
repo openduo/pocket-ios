@@ -19,6 +19,8 @@ import SwiftUI
 ///   finger; each press logs `hold_timing`.
 /// - `-PocketHoldProbeAmbientEngine YES`: with `-PocketHoldProbe`, runs the ambient engine
 ///   first, to time a press while ambient is on.
+/// - `-PocketPaperProbe YES`: renders each `Documents/paper/*.md` as 分享为图片 does, into PNGs
+///   beside it (a first line `? text` is the question), and logs `paper_probe`.
 enum Demo {
     /// English fixture content when the app runs in English, so English renders show English.
     static var en: Bool { PocketEngine.uiLanguage == .en }
@@ -98,6 +100,30 @@ enum Demo {
             }
             if ambientEngine { VoiceIO.shared.stopAmbient() }
             AppLog.shared.log("hold_probe_done")
+        }
+    }
+
+    @MainActor
+    static func runPaperProbe() {
+        guard UserDefaults.standard.bool(forKey: "PocketPaperProbe") else { return }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("paper")
+        for md in ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []) where md.pathExtension == "md" {
+            guard var text = try? String(contentsOf: md, encoding: .utf8) else { continue }
+            var question: String?
+            if text.hasPrefix("? "), let end = text.firstIndex(of: "\n") {
+                question = String(text[..<end].dropFirst(2))
+                text = String(text[end...])
+            }
+            let name = md.deletingPathExtension().lastPathComponent
+            let t0 = CPUClock.uptime()
+            let pages = (try? TextImage.render(MarkdownDoc.parse(text), question: question)) ?? []
+            AppLog.shared.log("paper_probe", ["name": name, "chars": text.count, "pages": pages.count,
+                                              "ms": Int((CPUClock.uptime() - t0) * 1000)])
+            for (i, p) in pages.enumerated() {
+                let to = dir.appendingPathComponent("\(name)-\(i + 1).png")
+                try? FileManager.default.removeItem(at: to)
+                try? FileManager.default.copyItem(at: p, to: to)
+            }
         }
     }
 

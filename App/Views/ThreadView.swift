@@ -135,7 +135,7 @@ struct RowView: View {
                        meta: m.delivery.map { .plain($0) }, dimmed: false)
         case .duoduo(let d):
             DuoduoBubble(rowID: row.id, text: d.text, at: d.at, spoken: d.spoken, showTime: d.showTime, trace: d.trace,
-                         attachments: d.attachments)
+                         attachments: d.attachments, question: d.question)
         case .folded(let f):
             FoldedNote(folded: f)
         case .heard(let h):
@@ -166,6 +166,7 @@ struct MineBubble: View {
     var meta: Meta?
     var dimmed: Bool
     var failed = false
+    @State private var sharing: SharedText?
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
@@ -210,8 +211,12 @@ struct MineBubble: View {
                     .opacity(dimmed ? 0.6 : 1)
                     .contextMenu {
                         Button { UIPasteboard.general.string = text } label: { Label(String(localized: "拷贝"), systemImage: "doc.on.doc") }
-                        ShareLink(item: text) { Label(String(localized: "分享"), systemImage: "square.and.arrow.up") }
+                        let own = UserQuote.split(text).text
+                        if !own.isEmpty {
+                            ShareTextActions(text: own) { sharing = SharedText(blocks: [.paragraph(AttributedString(own))]) }
+                        }
                     }
+                    .sheet(item: $sharing) { ShareTextSheet(shared: $0) }
                 }
             }
             if let meta { MetaLine(meta: meta) }
@@ -270,6 +275,9 @@ struct DuoduoBubble: View {
     var trace: TurnState.Trace
     /// Files 多多 sent: images inline (tap to view), other files as cards (Quick Look).
     var attachments: [ChannelAttachment] = []
+    /// The user's message this answers, for 分享为图片.
+    var question: String?
+    @State private var sharing: SharedText?
 
     private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -297,8 +305,11 @@ struct DuoduoBubble: View {
                             Label(String(localized: "朗读"), systemImage: "speaker.wave.2")
                         }
                         Button { UIPasteboard.general.string = text } label: { Label(String(localized: "拷贝"), systemImage: "doc.on.doc") }
-                        ShareLink(item: text) { Label(String(localized: "分享"), systemImage: "square.and.arrow.up") }
+                        ShareTextActions(text: text) {
+                            sharing = SharedText(blocks: MarkdownDoc.parse(text), question: question)
+                        }
                     }
+                    .sheet(item: $sharing) { ShareTextSheet(shared: $0) }
             }
             if showTime, at != nil || spoken != nil {
                 HStack(spacing: 6) {

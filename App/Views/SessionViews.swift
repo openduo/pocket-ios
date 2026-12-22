@@ -520,6 +520,7 @@ private struct SessionSteps: View {
 private struct ReplyBubble: View {
     var text: String
     var at: Date?
+    @State private var sharing: SharedText?
     @Environment(\.narrowPane) private var narrowPane
 
     var body: some View {
@@ -531,8 +532,9 @@ private struct ReplyBubble: View {
                     .background(BubbleShape(mine: false, tail: true).fill(Palette.theirsFill))
                     .contextMenu {
                         Button { UIPasteboard.general.string = text } label: { Label(String(localized: "拷贝"), systemImage: "doc.on.doc") }
-                        ShareLink(item: text) { Label(String(localized: "分享"), systemImage: "square.and.arrow.up") }
+                        ShareTextActions(text: text) { sharing = SharedText(blocks: MarkdownDoc.parse(text)) }
                     }
+                    .sheet(item: $sharing) { ShareTextSheet(shared: $0) }
             }
             if let at { Text(hm(at)).font(.caption2).foregroundStyle(Palette.secondary).padding(.horizontal, 6) }
         }

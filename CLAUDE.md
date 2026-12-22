@@ -6,7 +6,8 @@ phone side of the Passport accessory link.
 ## Layout
 
 - `App/` — the SwiftUI app: conversation, composer, ambient mode (audio engine + edge socket),
-  Passport BLE central, voice notes, reply tracking, settings and onboarding.
+  Passport BLE central, voice notes, reply tracking, settings and onboarding. `App/Share/` sets a
+  message as an image to share.
 - `Packages/PocketKit/` — platform-independent code shared with the simulator and tested on the
   host: link PDU codec, voice-note body, upload with idempotent retry, reply tracker, Opus wrapper,
   conversation cache, outbox, turn state, thread rows, ambient edge state machine.
@@ -49,8 +50,8 @@ Device signing reads `DEVELOPMENT_TEAM` (and optionally `POCKET_BUNDLE_ID`) from
 - Every runtime constant has a stated basis in `docs/constants.md`. A value without data is a
   named, overridable setting, not a silent literal.
 - Source comments and commit messages are English; user-facing Chinese strings stay Chinese.
-- Debug fixtures and probes (`-PocketDemo`, `-PocketPlaybackProbe`, `-PocketHoldProbe`) stay inside
-  `#if DEBUG`.
+- Debug fixtures and probes (`-PocketDemo`, `-PocketPlaybackProbe`, `-PocketHoldProbe`,
+  `-PocketPaperProbe`) stay inside `#if DEBUG`.
 - 先体验 (`App/TryMode/`) ships in Release: an in-app scripted channel behind the same transport
   calls (`Tailnet.request`, the display and edge sockets). It never starts network traffic of its
   own, keeps nothing after exit, and its answers say they are prepared.

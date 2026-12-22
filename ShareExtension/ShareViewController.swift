@@ -55,11 +55,13 @@ final class ShareViewController: UIViewController {
     }
 
     /// Images first (a photo is shared as an image and as a file), then any other data except
-    /// plain text and URLs, which go to the draft.
+    /// plain text and URLs, which go to the draft. A text file (Markdown) is a file, not text: it
+    /// comes with its file URL.
     private static func copyFile(_ p: NSItemProvider, index: Int, into dir: URL) async -> ShareInbox.File? {
         let types = p.registeredTypeIdentifiers.compactMap(UTType.init)
+        let isFile = types.contains { $0.conforms(to: .fileURL) }
         guard let type = types.first(where: { $0.conforms(to: .image) })
-            ?? types.first(where: { $0.conforms(to: .data) && !$0.conforms(to: .text) && !$0.conforms(to: .url) }) else { return nil }
+            ?? types.first(where: { $0.conforms(to: .data) && (isFile || !$0.conforms(to: .text)) && !$0.conforms(to: .url) }) else { return nil }
         let suggested = p.suggestedName
         return await withCheckedContinuation { c in
             _ = p.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in

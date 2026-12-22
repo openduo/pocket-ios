@@ -22,6 +22,15 @@ public struct ChannelAttachment: Codable, Equatable, Hashable, Sendable {
     public var isInlineImage: Bool {
         ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(mime)
     }
+
+    public var isVideo: Bool { mime.hasPrefix("video/") }
+
+    /// `name` as a file name: one path component that is not hidden, a parent or empty.
+    public var fileName: String {
+        let n = name.components(separatedBy: CharacterSet(charactersIn: "/:\0")).joined(separator: "-")
+            .drop { $0 == "." || $0 == " " }
+        return n.isEmpty ? "file" : String(n)
+    }
 }
 
 /// One row of the room log (`imlog-YYYY-MM-DD.jsonl`, `renderImlogLine` in the channel's store).

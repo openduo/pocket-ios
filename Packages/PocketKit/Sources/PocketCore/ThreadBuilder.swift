@@ -41,6 +41,8 @@ public enum ThreadRow: Identifiable, Equatable, Sendable {
         public var trace: TurnState.Trace
         /// Files 多多 sent. The channel records them as their own row with no text.
         public var attachments: [ChannelAttachment] = []
+        /// The user's own words in the messages the turn answered; nil when the row names none.
+        public var question: String?
     }
 
     public struct Folded: Equatable, Sendable {
@@ -169,6 +171,13 @@ public struct ThreadBuilder {
             heardRun = []
         }
 
+        let asked = Dictionary(input.entries.compactMap { e in e.isTyped ? e.utt_id.map { ($0, UserQuote.split(e.text).text) } : nil },
+                               uniquingKeysWith: { a, _ in a })
+        func question(_ ids: [String]?) -> String? {
+            let texts = (ids ?? []).compactMap { asked[$0] }.filter { !$0.isEmpty }
+            return texts.isEmpty ? nil : texts.joined(separator: "\n")
+        }
+
         func separate(_ at: Date?) {
             guard let at else { return }
             if let prev = lastAt, sameDay(prev, at), at.timeIntervalSince(prev) < Self.separatorGap {
@@ -224,7 +233,7 @@ public struct ThreadBuilder {
                     // A truncated row shows the whole answer; its meta says only part was played.
                     rows.append(.duoduo(.init(id: id, text: e.shownText, at: at, spoken: spoken, showTime: true,
                                               trace: trace,
-                                              attachments: files)))
+                                              attachments: files, question: question(e.message_ids))))
                 }
             }
         }

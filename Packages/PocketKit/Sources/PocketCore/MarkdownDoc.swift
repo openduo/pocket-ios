@@ -68,6 +68,26 @@ public enum MarkdownDoc {
         return url
     }
 
+    // MARK: Print
+
+    /// For a picture of the text, where a link cannot be tapped: its address follows its label,
+    /// unless the label already is the address.
+    static func spellingLinks(_ a: AttributedString) -> AttributedString {
+        var out = AttributedString()
+        for run in a.runs {
+            out += AttributedString(a[run.range])
+            guard let url = run.link, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { continue }
+            // The label may be several runs (part of it bold); the address goes after the last.
+            if run.range.upperBound < a.endIndex, a.runs[run.range.upperBound].link == url { continue }
+            var address = url.absoluteString.removingPercentEncoding ?? url.absoluteString
+            for p in ["https://", "http://", "mailto:"] where address.lowercased().hasPrefix(p) { address.removeFirst(p.count) }
+            if address.hasSuffix("/") { address.removeLast() }
+            let label = String(out.characters)
+            if !label.hasSuffix(address), !label.hasSuffix(address + "/") { out += AttributedString(" (\(address))") }
+        }
+        return out
+    }
+
     // MARK: Blocks
 
     private static func block(_ m: Markup) -> Block? {
@@ -205,5 +225,21 @@ public enum MarkdownDoc {
             }
         }
         return out
+    }
+}
+
+public extension MarkdownDoc.Block {
+    /// The block for a picture of the text (`MarkdownDoc.spellingLinks`).
+    var spellingLinks: Self {
+        let f = MarkdownDoc.spellingLinks
+        return switch self {
+        case let .heading(level, a): .heading(level: level, f(a))
+        case let .paragraph(a): .paragraph(f(a))
+        case let .list(start, items):
+            .list(start: start, items: items.map { .init(checked: $0.checked, blocks: $0.blocks.map(\.spellingLinks)) })
+        case let .quote(blocks): .quote(blocks.map(\.spellingLinks))
+        case let .table(t): .table(.init(align: t.align, header: t.header.map(f), rows: t.rows.map { $0.map(f) }))
+        case .code, .rule: self
+        }
     }
 }

@@ -2301,16 +2301,6 @@
         }
       }
     },
-    "添加照片、文件或位置": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add a photo, file or location"
-          }
-        }
-      }
-    },
     "位置": {
       "localizations": {
         "en": {
@@ -2397,16 +2387,6 @@
           "stringUnit": {
             "state": "translated",
             "value": ", approximate"
-          }
-        }
-      }
-    },
-    "照片": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Photo"
           }
         }
       }
@@ -4095,6 +4075,166 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, uploads when connected"
+          }
+        }
+      }
+    },
+    "分享为图片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share as image"
+          }
+        }
+      }
+    },
+    "分享文字": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share text"
+          }
+        }
+      }
+    },
+    "图片预览": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image preview"
+          }
+        }
+      }
+    },
+    "生成图片失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't make the image"
+          }
+        }
+      }
+    },
+    "带上我的提问": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include my question"
+          }
+        }
+      }
+    },
+    "分享 %lld 张图片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share %lld images"
+          }
+        }
+      }
+    },
+    "照片和视频": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos and videos"
+          }
+        }
+      }
+    },
+    "拍照或录像": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take photo or video"
+          }
+        }
+      }
+    },
+    "添加照片、视频、文件或位置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add photos, videos, files or a location"
+          }
+        }
+      }
+    },
+    "录像-%@.%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording-%1$@.%2$@"
+          }
+        }
+      }
+    },
+    "视频-%@.%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video-%1$@.%2$@"
+          }
+        }
+      }
+    },
+    "视频太长，压缩后也放不下": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too long to fit, even compressed"
+          }
+        }
+      }
+    },
+    "压缩失败 · 轻点重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compression failed · tap to retry"
+          }
+        }
+      }
+    },
+    "压缩中 %lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compressing %lld%%"
+          }
+        }
+      }
+    },
+    "%@，正在压缩": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, compressing"
+          }
+        }
+      }
+    },
+    "视频 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video %@"
           }
         }
       }

@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         #if DEBUG
         Demo.runAmbientProbe()
         Demo.runPlaybackProbe()
+        Demo.runPaperProbe()
         #endif
         return true
     }
