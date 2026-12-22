@@ -34,10 +34,14 @@ struct ChannelClient: Sendable {
 
     private func call(_ method: String, _ path: String, headers: [String: String] = [:], body: Data = Data(),
                       timeout: TimeInterval? = nil) async throws -> (Int, Data) {
-        do {
-            return try await transport.send(method: method, path: path, headers: headers, body: body,
-                                            timeout: timeout ?? tuning.connectTimeout)
-        } catch let f as TransportFailure {
+        try await Self.mapped {
+            try await transport.send(method: method, path: path, headers: headers, body: body,
+                                     timeout: timeout ?? tuning.connectTimeout)
+        }
+    }
+
+    private static func mapped<T>(_ request: () async throws -> T) async throws -> T {
+        do { return try await request() } catch let f as TransportFailure {
             switch f {
             case .notConnected(let s), .network(let s): throw ChannelError.transport(s)
             case .notOnTailnet: throw ChannelError.notOnTailnet
@@ -108,9 +112,9 @@ struct ChannelClient: Sendable {
         return r
     }
 
-    /// `POST /api/upload`. The per-attempt timeout is the upload deadline: a photo over a slow
-    /// path takes longer than a control request.
-    /// The file is streamed from disk; `request` cancels it.
+    /// `POST /api/upload`. The file is read once its size has passed the limit; `request` cancels
+    /// the upload. It lasts as long as the link needs and fails when nothing moves for
+    /// `uploadDeadline`.
     func upload(_ request: StreamRequest, name: String, mime: String, file: URL, size: Int,
                 state: RoomState?) async -> UploadPolicy.Outcome {
         switch UploadPolicy.check(size: size, state: state) {
@@ -119,17 +123,22 @@ struct ChannelClient: Sendable {
         case .ok: break
         }
         do {
-            let (s, b) = try await transport.upload(request, path: ChannelPaths.upload(room: settings.room, name: name),
-                                                    headers: ["Content-Type": mime], file: file, timeout: tuning.uploadDeadline)
+            let (s, b) = try await transport.transfer(request, method: "POST",
+                                                      path: ChannelPaths.upload(room: settings.room, name: name),
+                                                      headers: ["Content-Type": mime], body: try Data(contentsOf: file),
+                                                      stall: tuning.uploadDeadline)
             return UploadPolicy.outcome(status: s, body: b, name: name, mime: mime, state: state)
         } catch {
             return .failed("\(error)")
         }
     }
 
+    /// `GET /api/attachment`, bounded like an upload.
     func attachment(_ a: ChannelAttachment) async throws -> Data {
         guard let path = ChannelPaths.attachment(room: settings.room, a) else { throw ChannelError.http(404, "no sha256") }
-        let (s, b) = try await call("GET", path, timeout: tuning.uploadDeadline)
+        let (s, b) = try await Self.mapped {
+            try await transport.transfer(StreamRequest(), method: "GET", path: path, stall: tuning.uploadDeadline)
+        }
         guard s == 200 else { throw ChannelError.http(s, Self.errorText(b)) }
         return b
     }

@@ -57,7 +57,7 @@ final class TryChannel: @unchecked Sendable {
         case ("GET", "/healthz"):
             return json(200, ["ok": true])
         case ("GET", "/api/state"):
-            // No `limits`: uploads have no bound here (each is a mapped file until exit).
+            // No `limits`: uploads have no bound here (they stay in memory until exit).
             return json(200, ["room": TryMode.room, "room_name": roomName, "date": DayString.local(Date()),
                               "daemon_ok": true, "cerebellum_ok": true])
         case ("GET", "/api/imlog"):

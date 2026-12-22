@@ -110,7 +110,7 @@ func (w handlerWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// StreamCancel ends the request started by Stream or Upload with this id; the
+// StreamCancel ends the request started by Stream or Transfer with this id; the
 // call then returns an error. An id not yet started is remembered, and its call
 // ends at once without sending: use it only for a request that is about to
 // start or running, never after the call returned.

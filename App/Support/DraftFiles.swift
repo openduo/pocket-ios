@@ -7,7 +7,8 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// The composer's attachments on disk. An attachment stays a file from the moment it is shared or
-/// picked until it has been uploaded; its bytes are never held in memory. The directory is
+/// picked until it has been uploaded, and is read only once its size has passed the channel's
+/// limit. So one that waits for the limit costs no memory, whatever its size. The directory is
 /// temporary and emptied at launch: drafts do not outlive the process.
 enum DraftFiles {
     static let directory = FileManager.default.temporaryDirectory.appendingPathComponent("drafts", isDirectory: true)

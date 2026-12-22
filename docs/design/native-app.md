@@ -210,13 +210,16 @@ message delivered ──▶ working bubble "收到了"        (turn received, me
   accepts it; its row arrives on `/live` at delivery. A network error keeps the message queued
   until the connection returns. Any other failure, a 5xx included, is not retried automatically:
   the row shows "没发出去 · 轻点重试", and tapping it resends under the same `Idempotency-Key`.
-- An attachment is a file on disk from the moment it is added until it is uploaded, and is streamed
-  from there; its bytes are never held in memory. Its size is compared with
-  `limits.upload_max_bytes` before it is read or copied. Over the limit, or on a 413, the chip turns
-  attention: "文件太大（上限 N MB）".
+- An attachment is a file on disk from the moment it is added until it is uploaded. Its size is
+  compared with `limits.upload_max_bytes` before it is read or copied. Over the limit, or on a 413,
+  the chip turns attention: "文件太大（上限 N MB）".
 - Until the room's state is known (a share opened offline) the chip shows 连上后上传; when the state
   arrives it is checked against the limit and uploaded.
 - ✕ ends the upload under way.
+- An upload or download lasts as long as the link needs and fails when nothing moves for
+  `uploadDeadline`. After the user leaves the app an upload goes on while iOS grants background time;
+  when that runs out the chip shows 上传失败 · 轻点重试. A retry uploads the file again; the message
+  itself is sent only by the user's tap, once every chip is uploaded.
 - Images in the thread load via `GET /api/attachment?sha256&mime&name` (immutable, cached on disk);
   tap opens a full-screen viewer with share. Files open in Quick Look after download.
 - Files 多多 sends: the brain queues them in-turn (`QueueOutboundAttachment`); the daemon puts them on

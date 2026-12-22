@@ -665,16 +665,22 @@ extension PocketEngine {
 /// One named UIApplication background task; begin/end are idempotent.
 final class BackgroundTask: @unchecked Sendable {
     private let name: String
+    /// Runs when iOS takes the time back, before the task ends.
+    private let onExpire: () -> Void
     private let lock = NSLock()
     private var id = UIBackgroundTaskIdentifier.invalid
 
-    init(name: String) { self.name = name }
+    init(name: String, onExpire: @escaping () -> Void = {}) {
+        self.name = name
+        self.onExpire = onExpire
+    }
 
     func begin() {
         lock.lock(); defer { lock.unlock() }
         guard id == .invalid else { return }
         id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
             AppLog.shared.log("bg_task_expired", ["name": self?.name ?? ""])
+            self?.onExpire()
             self?.end()
         }
     }

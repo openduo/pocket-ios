@@ -80,13 +80,18 @@ extension AppModel {
             chips[i].state = .waiting
             return
         }
-        let request = StreamRequest(onData: { _, _ in })
+        let request = StreamRequest()
+        // Leaving the app does not end the upload while iOS grants time. When that runs out the
+        // upload fails, so the chip offers a retry instead of a transfer frozen half way.
+        let background = BackgroundTask(name: "pocket.upload", onExpire: request.cancel)
+        background.begin()
         chips[i].state = .uploading
         chips[i].request = request
         let chip = chips[i]
         let client = ChannelClient(settings: settings, tuning: PocketTuning.load())
         Task {
             let outcome = await client.upload(request, name: chip.name, mime: chip.mime, file: file, size: chip.size, state: state)
+            background.end()
             guard let j = chips.firstIndex(where: { $0.id == id }) else { return }
             chips[j].request = nil
             switch outcome {

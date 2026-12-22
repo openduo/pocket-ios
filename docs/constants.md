@@ -25,7 +25,7 @@ probes on an iPhone XS Max and the Passport during development.
 | Live answers kept for dedupe (`reply.memory.delivered`) | until the answer's row arrives | derived | rows arrive once, above the cursor; a connection opened without a cursor drops the list (its rows are below the room's cursor). No count constant |
 | Reply wait limit | none | — | `docs/ble-protocol.md` §9: the wait ends on the answer, `turn idle`, a failed delivery or a `/live` socket that cannot be restored; a brain turn can take minutes (168 s observed) |
 | `resultDeadline` | 25 s | tuning | PRESS_END → RESULT: the upload's 202, recognition and `message cleaned` over `/live`. Kept at the former upload bound until accept + recognition + judge latency is measured; same iOS background-task basis (≈30 s, margin to send RESULT). Past it RESULT is 3, or 4 with `/live` down |
-| `uploadDeadline` | 25 s | tuning | phone voice notes (upload until 202) and the attachment upload timeout. iOS background task ≈30 s (Apple docs; `backgroundTimeRemaining` was unreadable right after a wake); margin before suspension |
+| `uploadDeadline` | 25 s | tuning | phone voice notes (upload until 202); also the attachment limit below. iOS background task ≈30 s (Apple docs; `backgroundTimeRemaining` was unreadable right after a wake); margin before suspension |
 | `uploadBackoffInitial` / `Max` | 0.5 s doubling to 4 s | tuning, **no data** | expected failure is a dead pooled connection after suspension, fixed by an immediate fresh dial; backoff only spaces repeats of a real outage |
 | Per-attempt timeout | remaining deadline | derived | no separate constant |
 | Retry policy | voice: transport errors, 503, other 5xx retried with the same `Idempotency-Key`; typed: transport errors resent on reconnect, any other non-202 status marks the message failed with no automatic retry, and the user's manual resend reuses the same key; 202 and 4xx final | fixed | `docs/ble-protocol.md` §2 idempotency |
@@ -86,7 +86,7 @@ probes on an iPhone XS Max and the Passport during development.
 | `LevelTrail.interval` / `count` | 50 ms / 48 samples | display | meters sample the mic level only while visible and active; per audio frame the engine only updates one number |
 | Meter attack/decay | ×6 gain, 0.82 / 0.18 | display | the web edge's meter (`capture.js`) |
 | `Composer.photoJPEGQuality` | 0.9 | fixed, **no data** | HEIC and camera photos become JPEG because the channel renders only PNG/JPEG/GIF/WebP inline; 0.9 is visually lossless for photos |
-| Attachment upload timeout | `uploadDeadline` (25 s) | reused tuning | a photo over a slow path needs longer than a control request |
+| Attachment transfer without progress | `uploadDeadline` (25 s) | reused tuning | an upload or download has no total deadline: it fails when no byte moved for this long. A byte sent has moved when the network stack takes it, so its send buffer (1 MiB, up to 4 MiB on a fast path) hides the end: the last bytes and the answer share one such period |
 | Upload size limit | `limits.upload_max_bytes` from `/api/state` | server | decision Q8; without the field (older channel) the app sends and maps 413 to 「文件太大」 |
 | `ShareInbox.abandonedAfter` | 24 h | fixed, named, **no data** | a share without its manifest is removed after this: the extension ended while copying. A copy takes seconds, minutes when the file comes from iCloud first |
 | `DraftFiles.thumbnailPixels` | 384 px | display | the 64 pt chip at 3x, filled by images up to twice as long as they are wide |

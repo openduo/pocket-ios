@@ -369,27 +369,46 @@ type Response struct {
 // header name to value. A transport error returns err; any HTTP status
 // returns a Response.
 func Do(method, path, headersJSON string, body []byte, timeoutMs int64) (*Response, error) {
-	return do(context.Background(), method, path, headersJSON, bytes.NewReader(body), int64(len(body)), timeoutMs)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
+	defer cancel()
+	return do(ctx, method, path, headersJSON, body, nil)
 }
 
-// Upload is Do with POST and the file at filePath as the body. The file is read
-// as it is sent and never held in memory. StreamCancel(id) ends the upload.
-func Upload(id int64, path, headersJSON, filePath string, timeoutMs int64) (*Response, error) {
-	f, err := os.Open(filePath)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
+// errStalled ends a Transfer in which nothing moved for its limit.
+var errStalled = errors.New("tsbridge: the transfer stalled")
+
+// Transfer is Do for an attachment, up or down, whose time depends on the link:
+// it has no total deadline and fails when no byte moved for stallMs. A byte has
+// moved when the transport took it from body or it was read from the answer, so
+// stallMs also bounds the connect and the wait for the answer. StreamCancel(id)
+// ends it.
+func Transfer(id int64, method, path, headersJSON string, body []byte, stallMs int64) (*Response, error) {
 	ctx, end := cancellable(id)
 	defer end()
-	return do(ctx, http.MethodPost, path, headersJSON, f, st.Size(), timeoutMs)
+	ctx, cancel := context.WithCancelCause(ctx)
+	limit := time.Duration(stallMs) * time.Millisecond
+	stalled := time.AfterFunc(limit, func() { cancel(errStalled) })
+	defer stalled.Stop()
+	return do(ctx, method, path, headersJSON, body, func() { stalled.Reset(limit) })
 }
 
-func do(ctx context.Context, method, path, headersJSON string, body io.Reader, size, timeoutMs int64) (*Response, error) {
+// moving calls moved each time bytes are read from it.
+type moving struct {
+	io.ReadCloser
+	moved func()
+}
+
+func (m moving) Read(p []byte) (int, error) {
+	n, err := m.ReadCloser.Read(p)
+	if n > 0 {
+		m.moved()
+	}
+	return n, err
+}
+
+// do sends one request; moved, when set, is called as bytes of body are taken
+// and bytes of the answer arrive.
+func do(ctx context.Context, method, path, headersJSON string, body []byte, moved func()) (*Response, error) {
 	mu.Lock()
 	c := client
 	mu.Unlock()
@@ -400,9 +419,7 @@ func do(ctx context.Context, method, path, headersJSON string, body io.Reader, s
 	if t.Host == "" {
 		return nil, errors.New("tsbridge: no target host")
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMs)*time.Millisecond)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, t.origin()+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, t.origin()+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -416,13 +433,24 @@ func do(ctx context.Context, method, path, headersJSON string, body io.Reader, s
 		}
 	}
 	t.authorize(req.Header)
-	req.ContentLength = size
+	if moved != nil && len(body) > 0 {
+		// GetBody lets the transport send again on a new connection when the
+		// pooled one turns out to be closed.
+		req.GetBody = func() (io.ReadCloser, error) {
+			return moving{io.NopCloser(bytes.NewReader(body)), moved}, nil
+		}
+		req.Body, _ = req.GetBody()
+	}
 	res, err := c.Do(req)
 	if err != nil {
 		return nil, refusal(err)
 	}
 	defer res.Body.Close()
-	b, err := io.ReadAll(res.Body)
+	answer := res.Body
+	if moved != nil {
+		answer = moving{answer, moved}
+	}
+	b, err := io.ReadAll(answer)
 	if err != nil {
 		return nil, err
 	}
