@@ -327,8 +327,8 @@ struct BarLayout: Equatable {
     }
 }
 
-/// Standard inline bar: settings leading; 多多 with the live state as a subtitle; Passport chip and
-/// ambient trailing. The live state is text, so no mark here (design §2). UIKit moves a centre
+/// Standard inline bar: settings leading; 多多 with the live state as a subtitle; ambient trailing,
+/// beside the Passport chip once a Passport is paired. The live state is text, so no mark here (design §2). UIKit moves a centre
 /// item that does not fit between the side items off centre, so the item is as wide as 多多
 /// alone; the subtitle is drawn under it, centred and truncated to clear the side items
 /// (`BarLayout`).
@@ -398,7 +398,7 @@ struct NavBar: ToolbarContent {
         if model.sessionsEnabled { sessionsButton }
         Button { sheet = .settings } label: { Image(systemName: "gearshape") }
             .accessibilityLabel(String(localized: "设置"))
-        Button { sheet = .passport } label: { PassportChip(compact: true) }
+        if model.device.paired { Button { sheet = .passport } label: { PassportChip(compact: true) } }
         if !roomDrawn { AmbientButton() }
     }
 
@@ -431,9 +431,15 @@ struct NavBar: ToolbarContent {
             .accessibilityAddTraits(.isHeader)
         } }
         ToolbarItemGroup(placement: .topBarTrailing) {
-            Button { sheet = .passport } label: { PassportChip() }
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { bar.trailingMinX = $0 }
-            if !roomDrawn { AmbientButton() }
+            // The first of them measures where the trailing side begins.
+            if model.device.paired {
+                Button { sheet = .passport } label: { PassportChip() }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { bar.trailingMinX = $0 }
+                if !roomDrawn { AmbientButton() }
+            } else if !roomDrawn {
+                AmbientButton()
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { bar.trailingMinX = $0 }
+            }
         }
     }
 }

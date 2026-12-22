@@ -32,7 +32,8 @@ struct AmbientView: View {
                     }
                 }
                 Spacer()
-                PassportChip()
+                // The chip, or as much room as the button on the other side: the title stays centred.
+                if model.device.paired { PassportChip() } else { Color.clear.frame(width: 44, height: 44) }
             }
             .padding(.horizontal, 12)
 

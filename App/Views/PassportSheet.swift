@@ -13,7 +13,7 @@ struct PassportSheet: View {
     @State private var pairing = false
     @State private var confirmForget = false
 
-    private var paired: Bool { UserDefaults.standard.string(forKey: Keys.savedPeripheral) != nil || model.device.link == .ready }
+    private var paired: Bool { model.device.paired }
 
     var body: some View {
         Group {

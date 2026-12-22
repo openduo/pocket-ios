@@ -156,6 +156,7 @@ enum Demo {
         m.voiceInput = !["composer-text", "attachments"].contains(screen)
         m.onboarding = screen.hasPrefix("onboard")
         m.device.link = .ready
+        m.device.paired = true
         m.device.deviceName = "DuoDuo Pocket 3F2A"
         m.device.battery = 82
         m.device.charging = .unknown
@@ -178,6 +179,7 @@ enum Demo {
             entries = []
             chat.hasHistory = false
             m.device.link = .scanning
+            m.device.paired = false
             m.device.deviceName = nil
         case "chat-working", "passport-sheet", "settings":
             entries.append(passportAsk)

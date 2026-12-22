@@ -3,7 +3,7 @@
 
 import SwiftUI
 
-/// First run (design §4.1): Tailscale login → pair with 多多 → add Passport (optional).
+/// First run (design §4.1): Tailscale login → pair with 多多. A Passport is added from Settings.
 struct OnboardingView: View {
     @EnvironmentObject var model: AppModel
     @State private var step = 0
@@ -11,27 +11,26 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                ForEach(0..<3) { i in
+                ForEach(0..<2) { i in
                     Capsule().fill(i <= step ? Palette.brand : Palette.hairline).frame(width: 22, height: 4)
                 }
             }
             .padding(.top, 12)
             .accessibilityElement()
-            .accessibilityLabel(String(localized: "第 \(step + 1) 步，共 3 步"))
-            switch step {
-            case 0: tailnetStep
-            case 1:
+            .accessibilityLabel(String(localized: "第 \(step + 1) 步，共 2 步"))
+            if step == 0 {
+                tailnetStep
+            } else {
                 NavigationStack {
-                    PairingView(onboarding: true) { step = 2 }
+                    PairingView(onboarding: true) { model.onboarding = false }
                 }
-            default: passportStep
             }
         }
         .background(Palette.background.ignoresSafeArea())
         .onAppear { if model.tailnet.backend_state == "Running" { step = max(step, 1) } }
         .onChange(of: model.tailnet.backend_state) { _, s in if s == "Running", step == 0 { step = 1 } }
-        // Paired from a tapped link's sheet.
-        .onChange(of: model.settings.isComplete) { _, done in if done, step < 2 { step = 2 } }
+        // Paired from a tapped link's sheet, which closes with its own 完成.
+        .onChange(of: model.pairSheet) { _, sheet in if sheet == nil, model.settings.isComplete { model.onboarding = false } }
     }
 
     private var tailnetStep: some View {
@@ -62,15 +61,5 @@ struct OnboardingView: View {
         }
         .padding(.horizontal, 28)
         .padding(.bottom, 20)
-    }
-
-    private var passportStep: some View {
-        VStack(spacing: 0) {
-            PairingContent()
-            Button(model.device.link == .ready ? String(localized: "完成") : String(localized: "跳过")) { model.onboarding = false }
-                .buttonStyle(PrimaryButtonStyle())
-                .padding(.horizontal, 28)
-                .padding(.bottom, 20)
-        }
     }
 }

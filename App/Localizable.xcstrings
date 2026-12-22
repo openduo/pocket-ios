@@ -2701,16 +2701,6 @@
         }
       }
     },
-    "第 %lld 步，共 3 步": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Step %lld of 3"
-          }
-        }
-      }
-    },
     "等待确认": {
       "localizations": {
         "en": {
@@ -2927,16 +2917,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "System"
-          }
-        }
-      }
-    },
-    "跳过": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skip"
           }
         }
       }
@@ -4085,6 +4065,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This connection is not encrypted with HTTPS; only the Tailscale network itself encrypts it."
+          }
+        }
+      }
+    },
+    "第 %lld 步，共 2 步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %lld of 2"
           }
         }
       }

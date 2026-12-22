@@ -119,6 +119,9 @@ final class PassportLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
         }
     }
 
+    /// A Passport is saved: the app has connected to one and not forgotten it.
+    var hasPassport: Bool { savedID != nil }
+
     private var savedID: UUID? {
         UserDefaults.standard.string(forKey: Keys.savedPeripheral).flatMap(UUID.init(uuidString:))
     }
@@ -225,7 +228,7 @@ final class PassportLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
             if let p = peripheral { central.cancelPeripheralConnection(p) }
             peripheral = nil
             peripheralName = nil
-            if central.state == .poweredOn { connectKnownOrScan() }
+            if central.state == .poweredOn { connectKnownOrScan() } else { set(state) }
         }
     }
 

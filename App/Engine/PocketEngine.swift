@@ -10,6 +10,8 @@ struct EngineSnapshot: Equatable {
     var link = LinkState.off
     var linkDetail: String?
     var deviceName: String?
+    /// A Passport is paired with this phone; without one the app shows none outside Settings.
+    var paired = false
     var info: DeviceInfo?
     var battery: UInt8?
     var charging = Charging.unknown
@@ -95,11 +97,12 @@ final class PocketEngine: @unchecked Sendable {
            let m = try? JSONDecoder().decode(ReplyTracker.Memory.self, from: d) {
             tracker.memory = m
         }
+        snap.paired = link.hasPassport
         link.onMessage = { [unowned self] in handle($0) }
         link.onReady = { [unowned self] in linkReady() }
         link.onDisconnected = { [unowned self] in linkLost() }
         link.onState = { [unowned self] s, d in
-            update { $0.link = s; $0.linkDetail = d; $0.deviceName = self.link.peripheralName }
+            update { $0.link = s; $0.linkDetail = d; $0.deviceName = self.link.peripheralName; $0.paired = self.link.hasPassport }
             PocketSurface.changed()
         }
     }

@@ -65,10 +65,9 @@ duoduo identity, iOS conventions. Values come from the ambient tokens
 App
 ├── Onboarding (first run, or settings incomplete)
 │   ├── 1 Tailscale login
-│   ├── 2 Channel host + room, connection check
-│   └── 3 Add Passport (optional, skippable)
+│   └── 2 Channel host + room, connection check
 └── Conversation (the only root screen)
-    ├── Nav bar (standard inline, 44 pt): settings · 多多 + live-state subtitle · Passport chip · ambient button
+    ├── Nav bar (standard inline, 44 pt): settings · 多多 + live-state subtitle · Passport chip (once paired) · ambient button
     ├── Banner slot: offline / tailnet login / server problem / ambient pill
     ├── Thread (server history + local pending rows)
     ├── Composer: mode toggle · 按住说话 bar or text field · + · send
@@ -97,11 +96,10 @@ No room switching, no room list, no room preview. The room is a setting.
 |---|---|---|
 | 1 Tailscale | The mark (`idle`), "先连上你的网络", one line on why, node name `duoduo-pocket`. Button 登录 Tailscale opens `auth_url` from `TsbridgeStatus` in `ASWebAuthenticationSession`. While waiting: "已在浏览器打开登录页，完成后回到这里", polling `backend_state`. | `backend_state == Running` |
 | 2 Find 多多 | Host, room; port + HTTPS collapsed under one row. Live checklist: Tailscale connected → `GET /healthz` 200 (latency shown) → `GET /api/state?room=` 200, `daemon_ok`, `cerebellum_ok`. A 400 with `rooms` offers the room names as suggestions. | all three checks pass; 稍后再说 allowed |
-| 3 Passport | Same as the pairing sheet (4.9). Skippable. | paired or skipped |
 
 Permissions are requested in context, not up front: microphone on first hold or first ambient on;
-notifications (alert only) on first ambient on, for the interruption notice (§7.6); Bluetooth on
-step 3 or the first Passport action; Photos/Camera on first use.
+notifications (alert only) on first ambient on, for the interruption notice (§7.6); Bluetooth at
+launch, when the app starts looking for a Passport; Photos/Camera on first use.
 
 ### 4.2 Conversation states
 
@@ -307,7 +305,8 @@ Two presentations of one state:
 
 ### 4.8 Passport chip and sheet (screens `passport-sheet`, `passport-pair`)
 
-Nav chip: status dot + device glyph + battery % (or 未配对 / 未连接 / 版本不匹配). Tap opens the sheet
+Shown once a Passport is paired; the first one is added from Settings › Passport (or the empty
+conversation's card). Nav chip: status dot + device glyph + battery % (or 未配对 / 未连接 / 版本不匹配). Tap opens the sheet
 (medium/large detents).
 
 | Section | Content | Source |
