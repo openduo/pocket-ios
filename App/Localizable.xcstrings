@@ -4078,6 +4078,26 @@
           }
         }
       }
+    },
+    "连上后上传": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uploads when connected"
+          }
+        }
+      }
+    },
+    "%@，连上后上传": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, uploads when connected"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

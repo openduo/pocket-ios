@@ -210,8 +210,13 @@ message delivered ──▶ working bubble "收到了"        (turn received, me
   accepts it; its row arrives on `/live` at delivery. A network error keeps the message queued
   until the connection returns. Any other failure, a 5xx included, is not retried automatically:
   the row shows "没发出去 · 轻点重试", and tapping it resends under the same `Idempotency-Key`.
-- 413 from upload → chip turns attention: "文件太大（上限 N MB）". The limit is unknown to the app
-  before upload (Q8).
+- An attachment is a file on disk from the moment it is added until it is uploaded, and is streamed
+  from there; its bytes are never held in memory. Its size is compared with
+  `limits.upload_max_bytes` before it is read or copied. Over the limit, or on a 413, the chip turns
+  attention: "文件太大（上限 N MB）".
+- Until the room's state is known (a share opened offline) the chip shows 连上后上传; when the state
+  arrives it is checked against the limit and uploaded.
+- ✕ ends the upload under way.
 - Images in the thread load via `GET /api/attachment?sha256&mime&name` (immutable, cached on disk);
   tap opens a full-screen viewer with share. Files open in Quick Look after download.
 - Files 多多 sends: the brain queues them in-turn (`QueueOutboundAttachment`); the daemon puts them on
@@ -402,7 +407,6 @@ is removed with the web view.
 
 Gaps found in the current channel (branch `feature/pocket-voice-note`):
 - No `turn idle` / end-of-turn-without-answer frame (Q7).
-- Upload size limit is not exposed before upload (Q8).
 - Scroll-back uses `/api/imlog` per day, which has no cursor inside a day (acceptable: one day is
   one file).
 

@@ -88,6 +88,8 @@ probes on an iPhone XS Max and the Passport during development.
 | `Composer.photoJPEGQuality` | 0.9 | fixed, **no data** | HEIC and camera photos become JPEG because the channel renders only PNG/JPEG/GIF/WebP inline; 0.9 is visually lossless for photos |
 | Attachment upload timeout | `uploadDeadline` (25 s) | reused tuning | a photo over a slow path needs longer than a control request |
 | Upload size limit | `limits.upload_max_bytes` from `/api/state` | server | decision Q8; without the field (older channel) the app sends and maps 413 to 「文件太大」 |
+| `ShareInbox.abandonedAfter` | 24 h | fixed, named, **no data** | a share without its manifest is removed after this: the extension ended while copying. A copy takes seconds, minutes when the file comes from iCloud first |
+| `DraftFiles.thumbnailPixels` | 384 px | display | the 64 pt chip at 3x, filled by images up to twice as long as they are wide |
 | Thread image width | 220 pt, height 0.5–1.4 × width | display | |
 | Toast duration | 2 s | display | |
 | Text resend after a lost response | same message | — | every outbox item is sent under its fixed `Idempotency-Key`; a resend (lost response, relaunch, the user's manual resend of a failed message) gets the first receipt. A retry after a channel restart that forgot an accepted message with no row runs again, by the channel's rule |

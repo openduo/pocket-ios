@@ -61,5 +61,21 @@ enum ShareInbox {
         return dated.sorted { $0.1 < $1.1 }.map { ($0.0, $0.2) }
     }
 
+    /// Age after which a share without its manifest is given up: the extension died while copying.
+    /// A copy takes seconds, minutes when the file is fetched from iCloud first; a day is past any.
+    static let abandonedAfter: TimeInterval = 24 * 60 * 60
+
+    /// Removes shares that were never completed (app side). A recent one may still be copying.
+    static func removeAbandoned(now: Date = Date()) {
+        guard let dir = directory,
+              let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.creationDateKey]) else { return }
+        let complete = Set(pending().map(\.dir.lastPathComponent))
+        for u in items where !complete.contains(u.lastPathComponent) {
+            guard let made = try? u.resourceValues(forKeys: [.creationDateKey]).creationDate,
+                  now.timeIntervalSince(made) > abandonedAfter else { continue }
+            remove(u)
+        }
+    }
+
     static func remove(_ dir: URL) { try? FileManager.default.removeItem(at: dir) }
 }

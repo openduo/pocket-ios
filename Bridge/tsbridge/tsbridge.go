@@ -369,6 +369,27 @@ type Response struct {
 // header name to value. A transport error returns err; any HTTP status
 // returns a Response.
 func Do(method, path, headersJSON string, body []byte, timeoutMs int64) (*Response, error) {
+	return do(context.Background(), method, path, headersJSON, bytes.NewReader(body), int64(len(body)), timeoutMs)
+}
+
+// Upload is Do with POST and the file at filePath as the body. The file is read
+// as it is sent and never held in memory. StreamCancel(id) ends the upload.
+func Upload(id int64, path, headersJSON, filePath string, timeoutMs int64) (*Response, error) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	ctx, end := cancellable(id)
+	defer end()
+	return do(ctx, http.MethodPost, path, headersJSON, f, st.Size(), timeoutMs)
+}
+
+func do(ctx context.Context, method, path, headersJSON string, body io.Reader, size, timeoutMs int64) (*Response, error) {
 	mu.Lock()
 	c := client
 	mu.Unlock()
@@ -379,9 +400,9 @@ func Do(method, path, headersJSON string, body []byte, timeoutMs int64) (*Respon
 	if t.Host == "" {
 		return nil, errors.New("tsbridge: no target host")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, t.origin()+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, t.origin()+path, body)
 	if err != nil {
 		return nil, err
 	}
@@ -395,7 +416,7 @@ func Do(method, path, headersJSON string, body []byte, timeoutMs int64) (*Respon
 		}
 	}
 	t.authorize(req.Header)
-	req.ContentLength = int64(len(body))
+	req.ContentLength = size
 	res, err := c.Do(req)
 	if err != nil {
 		return nil, refusal(err)

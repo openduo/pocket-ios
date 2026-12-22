@@ -110,15 +110,17 @@ struct ChannelClient: Sendable {
 
     /// `POST /api/upload`. The per-attempt timeout is the upload deadline: a photo over a slow
     /// path takes longer than a control request.
-    func upload(name: String, mime: String, data: Data, state: RoomState?) async -> UploadPolicy.Outcome {
-        switch UploadPolicy.check(size: data.count, state: state) {
+    /// The file is streamed from disk; `request` cancels it.
+    func upload(_ request: StreamRequest, name: String, mime: String, file: URL, size: Int,
+                state: RoomState?) async -> UploadPolicy.Outcome {
+        switch UploadPolicy.check(size: size, state: state) {
         case .tooLarge(let limit): return .tooLarge(limit: limit)
         case .disabled: return .disabled
         case .ok: break
         }
         do {
-            let (s, b) = try await call("POST", ChannelPaths.upload(room: settings.room, name: name),
-                                        headers: ["Content-Type": mime], body: data, timeout: tuning.uploadDeadline)
+            let (s, b) = try await transport.upload(request, path: ChannelPaths.upload(room: settings.room, name: name),
+                                                    headers: ["Content-Type": mime], file: file, timeout: tuning.uploadDeadline)
             return UploadPolicy.outcome(status: s, body: b, name: name, mime: mime, state: state)
         } catch {
             return .failed("\(error)")

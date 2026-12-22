@@ -7,7 +7,7 @@
 // message is accepted with 202; its row, `message cleaned` (voice), the turn and the answer
 // arrive on /live, the answer after -answer-delay. Rows carry a cursor (`seq`): /live?since=
 // replays the rows after it before `ready`, and /api/imlog?since= returns them without a socket.
-// No /api/upload.
+// POST /api/upload reads and hashes the body, up to -upload-max, and keeps nothing.
 //
 // Speech: the mock has no synthesis; it speaks with the packets of the last voice message it
 // received. It has no capture seat, so every socket opened with `audio=1` is a mouth (message
@@ -25,7 +25,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -86,6 +88,7 @@ func main() {
 		writeJSON(w, 200, map[string]any{"ok": true, "mock": true})
 	})
 	http.HandleFunc("/api/messages", message)
+	http.HandleFunc("/api/upload", upload)
 	http.HandleFunc("/api/speech", speech)
 	gone := func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 410, map[string]string{"error": "update_required", "replacement": "/api/messages"})
@@ -134,6 +137,28 @@ func main() {
 	})
 	log.Printf("mock channel on http://%s", *listen)
 	log.Fatal(http.ListenAndServe(*listen, nil))
+}
+
+// upload is POST /api/upload: the file's hash, or 413 above -upload-max.
+func upload(w http.ResponseWriter, r *http.Request) {
+	if *uploadMax == 0 {
+		writeJSON(w, 503, map[string]string{"error": "upload_max_bytes is null"})
+		return
+	}
+	if r.ContentLength > int64(*uploadMax) {
+		writeJSON(w, 413, map[string]string{"error": "body too large"})
+		return
+	}
+	h := sha256.New()
+	start := time.Now()
+	n, err := io.Copy(h, r.Body)
+	if err != nil {
+		log.Printf("upload cut after %d bytes: %v", n, err)
+		return
+	}
+	name, sha := r.URL.Query().Get("name"), hex.EncodeToString(h.Sum(nil))
+	log.Printf("upload %s bytes=%d sha256=%s in %s", name, n, sha, time.Since(start).Round(time.Millisecond))
+	writeJSON(w, 200, map[string]string{"name": name, "mime": r.Header.Get("Content-Type"), "sha256": sha, "path": "/mock/" + sha})
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

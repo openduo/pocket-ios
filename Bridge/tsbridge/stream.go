@@ -45,21 +45,8 @@ func Stream(id int64, method, path, headersJSON string, body []byte, h StreamHan
 	if t.Host == "" {
 		return nil, errors.New("tsbridge: no target host")
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	streamMu.Lock()
-	early := streamCancelled[id]
-	delete(streamCancelled, id)
-	streamCancel[id] = cancel
-	streamMu.Unlock()
-	if early {
-		cancel()
-	}
-	defer func() {
-		streamMu.Lock()
-		delete(streamCancel, id)
-		streamMu.Unlock()
-		cancel()
-	}()
+	ctx, end := cancellable(id)
+	defer end()
 	req, err := http.NewRequestWithContext(ctx, method, t.origin()+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -90,6 +77,26 @@ func Stream(id int64, method, path, headersJSON string, body []byte, h StreamHan
 	return &Response{Status: res.StatusCode}, deliver(res.Body, h)
 }
 
+// cancellable registers a request that StreamCancel(id) ends; the caller calls
+// end when the request is over.
+func cancellable(id int64) (ctx context.Context, end func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	streamMu.Lock()
+	early := streamCancelled[id]
+	delete(streamCancelled, id)
+	streamCancel[id] = cancel
+	streamMu.Unlock()
+	if early {
+		cancel()
+	}
+	return ctx, func() {
+		streamMu.Lock()
+		delete(streamCancel, id)
+		streamMu.Unlock()
+		cancel()
+	}
+}
+
 // deliver copies the body to h as it is read, until EOF or an error.
 func deliver(r io.Reader, h StreamHandler) error {
 	_, err := io.Copy(handlerWriter{h}, r)
@@ -103,10 +110,10 @@ func (w handlerWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// StreamCancel ends the request started by Stream with this id; Stream then
-// returns an error. An id not yet started is remembered, and its Stream ends at
-// once without sending: call it only for a request that is about to start or
-// running, never after Stream returned.
+// StreamCancel ends the request started by Stream or Upload with this id; the
+// call then returns an error. An id not yet started is remembered, and its call
+// ends at once without sending: use it only for a request that is about to
+// start or running, never after the call returned.
 func StreamCancel(id int64) {
 	streamMu.Lock()
 	cancel := streamCancel[id]

@@ -25,8 +25,8 @@ final class ShareViewController: UIViewController {
 
     private func run() async {
         let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
+        guard let dir = try? ShareInbox.newShare() else { return fail(String(localized: "交给多多失败")) }
         do {
-            let dir = try ShareInbox.newShare()
             var share = ShareInbox.Share(text: nil, files: [])
             for (i, p) in providers.enumerated() {
                 if let file = await Self.copyFile(p, index: i, into: dir) {
@@ -41,6 +41,7 @@ final class ShareViewController: UIViewController {
             }
             try ShareInbox.commit(share, in: dir)
         } catch {
+            ShareInbox.remove(dir)
             return fail(String(localized: "交给多多失败"))
         }
         openApp(ShareInbox.openURL)

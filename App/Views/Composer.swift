@@ -56,10 +56,10 @@ struct Composer: View {
                 } else {
                     PasteTextView(text: $model.draftText, focused: $focused, maxLines: 6,
                                   sends: model.sentCount) { images in
-                        for (i, image) in images.enumerated() {
+                        model.addImports(images.enumerated().map { i, image in
                             let name = String(localized: "粘贴-\(stamp())-\(i + 1).\(image.type.preferredFilenameExtension ?? "png")")
-                            model.addImported(name: name, type: image.type, data: image.data)
-                        }
+                            return .init(source: .data(image.data), name: name, type: image.type)
+                        })
                     }
                         .overlay(alignment: .leading) {
                             if model.draftText.isEmpty {
@@ -104,14 +104,17 @@ struct Composer: View {
         .background(Palette.background)
         .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 0.5) }
         .onChange(of: model.quote) { _, q in if q != nil { focused = true } }
-        .photosPicker(isPresented: $showPhotos, selection: $photos, maxSelectionCount: nil, matching: .images)
+        // `.current`: the photo's own file. The picker's own JPEG would carry the photo's metadata along;
+        // the one made here (`DraftFiles`) does not.
+        .photosPicker(isPresented: $showPhotos, selection: $photos, maxSelectionCount: nil, matching: .images,
+                      preferredItemEncoding: .current)
         .onChange(of: photos) { _, items in
             photos = []
             for item in items { Task { await addPhoto(item) } }
         }
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
             guard case .success(let urls) = r else { return }
-            for u in urls { addFile(u) }
+            addFiles(urls)
         }
         .sheet(isPresented: $showLocation) {
             // The place goes into the draft as text, editable before it is sent.
@@ -124,7 +127,7 @@ struct Composer: View {
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { image in
                 if let image, let d = image.jpegData(compressionQuality: Self.photoJPEGQuality) {
-                    model.addAttachment(name: String(localized: "拍照-\(stamp()).jpg"), mime: "image/jpeg", data: d, thumbnail: image)
+                    model.addImports([.init(source: .data(d), name: String(localized: "拍照-\(stamp()).jpg"), type: .jpeg)])
                 }
             }
             .ignoresSafeArea()
@@ -141,23 +144,35 @@ struct Composer: View {
         return f.string(from: Date())
     }
 
+    /// The photo as a file, in its own format.
     private func addPhoto(_ item: PhotosPickerItem) async {
-        guard let data = try? await item.loadTransferable(type: Data.self) else { return }
-        let type = item.supportedContentTypes.first
-        let name = String(localized: "照片-\(stamp()).\(type?.preferredFilenameExtension ?? "jpg")")
-        await MainActor.run { model.addImported(name: name, type: type, data: data) }
-    }
-
-    private func addFile(_ url: URL) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else {
+        guard let picked = try? await item.loadTransferable(type: PickedPhoto.self) else {
             model.toast = String(localized: "读不了这个文件")
             return
         }
-        let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-        let thumb = mime.hasPrefix("image/") ? UIImage(data: data) : nil
-        model.addAttachment(name: url.lastPathComponent, mime: mime, data: data, thumbnail: thumb)
+        let type = UTType(filenameExtension: picked.file.pathExtension) ?? item.supportedContentTypes.first
+        let name = String(localized: "照片-\(stamp()).\(type?.preferredFilenameExtension ?? "jpg")")
+        model.addImports([.init(source: .owned(picked.file), name: name, type: type)])
+    }
+
+    private func addFiles(_ urls: [URL]) {
+        model.addImports(urls.map { u in
+            .init(source: .picked(u), name: u.lastPathComponent, type: UTType(filenameExtension: u.pathExtension), convert: false)
+        })
+    }
+}
+
+/// A photo from the picker, received as a file.
+private struct PickedPhoto: Transferable {
+    let file: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { received in
+            // The received file is gone when this returns.
+            let to = try DraftFiles.newURL(received.file.pathExtension)
+            try FileManager.default.copyItem(at: received.file, to: to)
+            return PickedPhoto(file: to)
+        }
     }
 }
 
@@ -195,6 +210,9 @@ struct ChipView: View {
                     .padding(4)
                 }
                 switch chip.state {
+                case .waiting:
+                    Palette.cell.opacity(0.85)
+                    Image(systemName: "clock").foregroundStyle(Palette.secondary)
                 case .uploading:
                     Color.black.opacity(0.25)
                     ProgressView().tint(.white)
@@ -219,8 +237,13 @@ struct ChipView: View {
                 .accessibilityLabel(String(localized: "移除 \(chip.name)"))
             }
             .onTapGesture { if case .failed = chip.state { model.upload(chip.id) } }
-            if case .failed(let why) = chip.state {
+            switch chip.state {
+            case .failed(let why):
                 Text(why).font(.caption2).foregroundStyle(Palette.attention).lineLimit(2).frame(width: 84)
+            case .waiting:
+                Text(String(localized: "连上后上传")).font(.caption2).foregroundStyle(Palette.secondary).lineLimit(2).frame(width: 84)
+            case .uploading, .uploaded:
+                EmptyView()
             }
         }
         .accessibilityElement(children: .combine)
@@ -229,6 +252,7 @@ struct ChipView: View {
 
     private var a11y: String {
         switch chip.state {
+        case .waiting: String(localized: "\(chip.name)，连上后上传")
         case .uploading: String(localized: "\(chip.name)，正在上传")
         case .uploaded: String(localized: "\(chip.name)，已上传")
         case .failed(let w): String(localized: "\(chip.name)，\(w)")

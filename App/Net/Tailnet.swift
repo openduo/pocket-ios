@@ -222,7 +222,32 @@ extension Tailnet {
     }
 }
 
-/// The receiver of one streamed response body; `cancel()` ends the request, or keeps it from
+extension Tailnet {
+    /// `POST` with the file as the body, streamed from disk. Blocks until the channel answers or
+    /// `request` is cancelled. Throws `TransportFailure` when no response arrived.
+    func upload(_ request: StreamRequest, path: String, headers: [String: String], file: URL,
+                timeout: TimeInterval, upTimeout: TimeInterval) throws -> (status: Int, body: Data) {
+        if TryMode.active {
+            return TryChannel.shared.request(method: "POST", path: path, headers: headers,
+                                             body: try Data(contentsOf: file, options: .mappedIfSafe))
+        }
+        try checkPaired(path)
+        try up(timeout: min(timeout, upTimeout))
+        let hdr = String(decoding: try JSONSerialization.data(withJSONObject: headers), as: UTF8.self)
+        let target = targetSnapshot()
+        guard request.begin() else { throw TransportFailure.network("cancelled") }
+        defer { request.end() }
+        var err: NSError?
+        let res = TsbridgeUpload(request.id, path, hdr, file.path, Int64(timeout * 1000), &err)
+        if let err { throw TransportFailure.of(bridge: err.localizedDescription) }
+        guard let res else { throw TransportFailure.network("no response") }
+        let data = res.body ?? Data()
+        if DeviceAuth.isUnauthorized(status: res.status, body: data) { rejected(under: target, "http") }
+        return (res.status, data)
+    }
+}
+
+/// One cancellable request: a streamed response body, whose receiver this is, or an upload. `cancel()` ends the request, or keeps it from
 /// being sent when it has not started.
 final class StreamRequest: NSObject, TsbridgeStreamHandlerProtocol, @unchecked Sendable {
     private static let idLock = NSLock()
@@ -282,6 +307,20 @@ struct TsnetTransport: ChannelTransport {
                 cont.resume(with: Result {
                     try Tailnet.shared.request(method: method, path: path, headers: headers, body: body,
                                                timeout: timeout, upTimeout: tuning.connectTimeout)
+                })
+            }
+        }
+    }
+}
+
+extension TsnetTransport {
+    func upload(_ request: StreamRequest, path: String, headers: [String: String], file: URL,
+                timeout: TimeInterval) async throws -> (status: Int, body: Data) {
+        try await withCheckedThrowingContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                cont.resume(with: Result {
+                    try Tailnet.shared.upload(request, path: path, headers: headers, file: file,
+                                              timeout: timeout, upTimeout: tuning.connectTimeout)
                 })
             }
         }

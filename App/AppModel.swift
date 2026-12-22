@@ -5,9 +5,12 @@ import PocketCore
 import SwiftUI
 import UIKit
 
-/// One attachment in the composer. Upload starts when the chip is added (design §4.5).
+/// One attachment in the composer. Upload starts when the chip is added (design §4.5), or when the
+/// channel's size limit is known.
 struct DraftChip: Identifiable, Equatable {
     enum State: Equatable {
+        /// On disk until the room's state names the size limit.
+        case waiting
         case uploading
         case uploaded(ChannelAttachment)
         case failed(String)
@@ -18,8 +21,11 @@ struct DraftChip: Identifiable, Equatable {
     var mime: String
     var size: Int
     var thumbnail: UIImage?
-    var data: Data
-    var state = State.uploading
+    /// The bytes to upload (`DraftFiles`); nil once uploaded or refused.
+    var file: URL?
+    var state = State.waiting
+    /// The upload under way.
+    var request: StreamRequest?
 
     static func == (a: DraftChip, b: DraftChip) -> Bool { a.id == b.id && a.state == b.state }
 }
@@ -35,7 +41,9 @@ struct PairRequest: Identifiable, Equatable {
 /// SwiftUI work in the background got the app killed for CPU (measured on the iPhone XS Max).
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var chat = ChatSnapshot()
+    @Published var chat = ChatSnapshot() {
+        didSet { if oldValue.room == nil, chat.room != nil { uploadWaiting() } }
+    }
     @Published var ambient = AmbientSnapshot()
     @Published var device = EngineSnapshot()
     @Published var tailnet = TailnetStatus.unknown
@@ -47,6 +55,9 @@ final class AppModel: ObservableObject {
     /// Counts the user's own sends; the thread follows each one to the end.
     @Published var sentCount = 0
     @Published var chips: [DraftChip] = []
+    /// The last batch of attachments being brought in; the next one waits for it, so chips keep
+    /// the order they were added in.
+    var importing: Task<Void, Never>?
     @Published var holding = false
     /// The finger left the hold button while recording: releasing now cancels.
     @Published var cancelArmed = false
@@ -91,6 +102,8 @@ final class AppModel: ObservableObject {
             return
         }
         #endif
+        // What a previous process left.
+        DraftFiles.removeAll()
         DeviceCredentials.shared.onChange = { [weak self] in
             Task { @MainActor in self?.needsPairing = DeviceCredentials.shared.unauthorized }
         }
@@ -221,7 +234,7 @@ final class AppModel: ObservableObject {
         SessionViewer.shared.reset()
         quote = nil
         draftText = ""
-        chips = []
+        for c in chips { removeChip(c.id) }
         TryMode.exit()
         trying = false
         refresh()
@@ -312,34 +325,6 @@ final class AppModel: ObservableObject {
         sentCount += 1
         Haptics.send()
         ConversationStore.shared.sendText(text, attachments: atts)
-    }
-
-    func addAttachment(name: String, mime: String, data: Data, thumbnail: UIImage?) {
-        let chip = DraftChip(name: name, mime: mime, size: data.count, thumbnail: thumbnail, data: data)
-        chips.append(chip)
-        upload(chip.id)
-    }
-
-    func removeChip(_ id: UUID) { chips.removeAll { $0.id == id } }
-
-    func upload(_ id: UUID) {
-        guard let i = chips.firstIndex(where: { $0.id == id }) else { return }
-        chips[i].state = .uploading
-        let chip = chips[i]
-        let client = ChannelClient(settings: settings, tuning: PocketTuning.load())
-        let state = chat.room
-        Task {
-            let outcome = await client.upload(name: chip.name, mime: chip.mime, data: chip.data, state: state)
-            guard let j = chips.firstIndex(where: { $0.id == id }) else { return }
-            switch outcome {
-            case .uploaded(let a): chips[j].state = .uploaded(a)
-            case .tooLarge(let limit): chips[j].state = .failed(UploadPolicy.limitText(limit)); Haptics.warn()
-            case .disabled: chips[j].state = .failed(String(localized: "频道没有开启上传")); Haptics.warn()
-            case .failed(let why):
-                AppLog.shared.log("upload_error", ["err": why])
-                chips[j].state = .failed(String(localized: "上传失败 · 轻点重试"))
-            }
-        }
     }
 
     // MARK: hold-to-talk

@@ -272,10 +272,10 @@ enum Demo {
                        ImlogEntry(at: at(0, 10, 20), kind: "typed", text: L("跟上一版比，贵在哪", "What costs more than in the last version?"), utt_id: "a2",
                                   attachments: [ChannelAttachment(name: L("装修报价-v2.pdf", "renovation-quote-v2.pdf"), mime: "application/pdf", sha256: "00")])]
             m.draftText = L("这两张是现场照片", "Two photos from the site")
-            m.chips = [DraftChip(name: "IMG_1.jpg", mime: "image/jpeg", size: 1, thumbnail: swatch(.systemTeal), data: Data(),
+            m.chips = [DraftChip(name: "IMG_1.jpg", mime: "image/jpeg", size: 1, thumbnail: swatch(.systemTeal),
                                  state: .uploaded(ChannelAttachment(name: "a", mime: "image/jpeg"))),
-                       DraftChip(name: "IMG_2.jpg", mime: "image/jpeg", size: 1, thumbnail: swatch(.systemGreen), data: Data()),
-                       DraftChip(name: L("报价.pdf", "quote.pdf"), mime: "application/pdf", size: 1, thumbnail: nil, data: Data(),
+                       DraftChip(name: "IMG_2.jpg", mime: "image/jpeg", size: 1, thumbnail: swatch(.systemGreen), state: .uploading),
+                       DraftChip(name: L("报价.pdf", "quote.pdf"), mime: "application/pdf", size: 1, thumbnail: nil,
                                  state: .failed(UploadPolicy.limitText(10 * 1_048_576)))]
         case "ambient-call", "ambient-chat", "sessions":
             entries.append(ImlogEntry(at: at(0, 18, 30), kind: "typed", text: L("今晚吃什么好", "What should we have for dinner?"), utt_id: "b1"))
