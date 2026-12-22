@@ -4068,6 +4068,26 @@
           }
         }
       }
+    },
+    "会替换现在的配对。这台手机将不再连接房间「%@」。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces the current pairing. This phone will no longer connect to the room “%@”."
+          }
+        }
+      }
+    },
+    "这个连接没有用 HTTPS 加密，只有 Tailscale 网络本身的加密。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This connection is not encrypted with HTTPS; only the Tailscale network itself encrypts it."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

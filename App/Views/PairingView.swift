@@ -116,6 +116,15 @@ struct PairingView: View {
         return !s.host.isEmpty && !s.room.isEmpty && s.deviceID.isEmpty
     }
 
+    /// The room this phone is paired with now, which a new pairing replaces.
+    private var replacedRoom: String? {
+        model.settings.isComplete && !model.trying ? model.settings.roomTitle : nil
+    }
+
+    private var done: Bool {
+        if case .paired = flow.phase { true } else { false }
+    }
+
     private var linkSpent: Bool {
         if case .failed(_, true) = flow.phase { true } else { false }
     }
@@ -156,6 +165,18 @@ struct PairingView: View {
             }
         } footer: {
             Text(String(localized: "只和你自己的多多配对。配对后这台手机只能进入多多为它绑定的房间。"))
+        }
+        if !done, replacedRoom != nil || !link.tls {
+            Section {
+                if let replacedRoom {
+                    Label(String(localized: "会替换现在的配对。这台手机将不再连接房间「\(replacedRoom)」。"), systemImage: "arrow.triangle.2.circlepath")
+                }
+                if !link.tls {
+                    Label(String(localized: "这个连接没有用 HTTPS 加密，只有 Tailscale 网络本身的加密。"), systemImage: "lock.open")
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(Palette.attention)
         }
         Section {
             switch flow.phase {
