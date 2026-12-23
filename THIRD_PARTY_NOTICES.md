@@ -8,36 +8,36 @@ covered in `NOTICE`.
 |---|---|---|---|
 | libopus | 1.6.1 | BSD-3-Clause | static library built by `scripts/build-opus.sh` from the xiph.org release |
 | github.com/coder/websocket | v1.8.15 | ISC | compiled into `Tsbridge.xcframework` by gomobile |
-| golang.org/x/sys | v0.48.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
-| github.com/tailscale/wireguard-go | v0.0.0-20260928213032-417aef361226 | MIT | compiled into `Tsbridge.xcframework` by gomobile |
+| golang.org/x/sys | v0.50.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
+| github.com/tailscale/wireguard-go | v0.0.0-20261204003109-5d2f71d36889 | MIT | compiled into `Tsbridge.xcframework` by gomobile |
 | go4.org/mem | v0.0.0-20240501181205-ae6ca9944745 | Apache-2.0 | compiled into `Tsbridge.xcframework` by gomobile |
 | github.com/go-json-experiment/json | v0.0.0-20260820222146-c27c302e5fc3 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
-| tailscale.com | v1.104.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile; two files patched (`Bridge/tailscale-patches`) |
-| golang.org/x/crypto | v0.57.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
+| tailscale.com | v1.106.8 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile; two files patched (`Bridge/tailscale-patches`) |
+| golang.org/x/crypto | v0.59.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
 | golang.org/x/exp | v0.0.0-20260908205506-85c1c2202aba | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
 | github.com/x448/float16 | v0.8.4 | MIT | compiled into `Tsbridge.xcframework` by gomobile |
 | github.com/fxamacker/cbor/v2 | v2.9.3 | MIT | compiled into `Tsbridge.xcframework` by gomobile |
 | filippo.io/edwards25519 | v1.2.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
 | github.com/hdevalence/ed25519consensus | v0.2.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
 | go4.org/netipx | v0.0.0-20260823151212-3075585bcbeb | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
-| golang.org/x/net | v0.59.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
-| golang.org/x/sync | v0.23.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
+| golang.org/x/net | v0.62.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
+| golang.org/x/sync | v0.25.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
 | github.com/golang/groupcache | v0.0.0-20241129210726-2c02b8208cf8 | Apache-2.0 | compiled into `Tsbridge.xcframework` by gomobile |
 | github.com/gaissmai/bart | v0.29.0 | MIT | compiled into `Tsbridge.xcframework` by gomobile |
 | github.com/creachadair/msync | v0.10.1 | BSD-2-Clause | compiled into `Tsbridge.xcframework` by gomobile |
-| github.com/klauspost/compress | v1.20.0 | Apache-2.0 AND BSD-3-Clause AND MIT | compiled into `Tsbridge.xcframework` by gomobile |
+| github.com/klauspost/compress | v1.20.2 | Apache-2.0 AND BSD-3-Clause AND MIT | compiled into `Tsbridge.xcframework` by gomobile |
 | github.com/tailscale/peercred | v0.0.0-20250107143737-35a0c7bd7edc | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
 | golang.org/x/time | v0.16.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
-| gvisor.dev/gvisor | v0.0.0-20260915211658-a6f909f08a72 | Apache-2.0 | compiled into `Tsbridge.xcframework` by gomobile |
-| golang.org/x/text | v0.42.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
+| gvisor.dev/gvisor | v0.0.0-20261117040555-0303b2605d5e | Apache-2.0 | compiled into `Tsbridge.xcframework` by gomobile |
+| golang.org/x/text | v0.44.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
 | github.com/pires/go-proxyproto | v0.15.0 | Apache-2.0 | compiled into `Tsbridge.xcframework` by gomobile |
 | github.com/tailscale/web-client-prebuilt | v0.0.0-20260917222731-e0ed2d0d0fea | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
-| golang.org/x/term | v0.46.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
+| golang.org/x/term | v0.48.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
 | golang.org/x/oauth2 | v0.37.0 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
 | github.com/huin/goupnp | v1.3.0 | BSD-2-Clause | compiled into `Tsbridge.xcframework` by gomobile |
 | github.com/google/btree | v1.1.3 | Apache-2.0 | compiled into `Tsbridge.xcframework` by gomobile |
 | golang.org/x/mobile (gobind runtime) | v0.0.0-20260908204917-8b95e45f8d3e | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
-| Go standard library and runtime | go1.27.1 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
+| Go standard library and runtime | go1.27.4 | BSD-3-Clause | compiled into `Tsbridge.xcframework` by gomobile |
 | swift-markdown (swiftlang) | 0.9.0 | Apache-2.0 | Swift package, linked into the app |
 | swift-cmark (swiftlang, cmark-gfm) | 0.9.0 | BSD-2-Clause AND MIT (see COPYING) | Swift package, linked into the app |
 
@@ -113,7 +113,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### golang.org/x/sys v0.48.0, golang.org/x/crypto v0.57.0, golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba, golang.org/x/net v0.59.0, golang.org/x/sync v0.23.0, golang.org/x/time v0.16.0, golang.org/x/text v0.42.0, golang.org/x/term v0.46.0, golang.org/x/oauth2 v0.37.0, golang.org/x/mobile (gobind runtime) v0.0.0-20260908204917-8b95e45f8d3e
+### golang.org/x/sys v0.50.0, golang.org/x/crypto v0.59.0, golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba, golang.org/x/net v0.62.0, golang.org/x/sync v0.25.0, golang.org/x/time v0.16.0, golang.org/x/text v0.44.0, golang.org/x/term v0.48.0, golang.org/x/oauth2 v0.37.0, golang.org/x/mobile (gobind runtime) v0.0.0-20260908204917-8b95e45f8d3e
 
 ```text
 Copyright 2009 The Go Authors.
@@ -145,7 +145,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### github.com/tailscale/wireguard-go v0.0.0-20260928213032-417aef361226
+### github.com/tailscale/wireguard-go v0.0.0-20261204003109-5d2f71d36889
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a copy of
@@ -405,7 +405,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### tailscale.com v1.104.0
+### tailscale.com v1.106.8
 
 ```text
 BSD 3-Clause License
@@ -840,7 +840,7 @@ IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
 OF SUCH DAMAGE.
 ```
 
-### github.com/klauspost/compress v1.20.0
+### github.com/klauspost/compress v1.20.2
 
 ```text
 Copyright (c) 2012 The Go Authors. All rights reserved.
@@ -1183,7 +1183,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### gvisor.dev/gvisor v0.0.0-20260915211658-a6f909f08a72
+### gvisor.dev/gvisor v0.0.0-20261117040555-0303b2605d5e
 
 ```text
 Apache License
@@ -1914,7 +1914,7 @@ Apache License
    limitations under the License.
 ```
 
-### Go standard library and runtime go1.27.1
+### Go standard library and runtime go1.27.4
 
 ```text
 Copyright 2009 The Go Authors.

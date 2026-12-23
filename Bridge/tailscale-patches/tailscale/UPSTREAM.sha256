@@ -1,2 +1,2 @@
-fe353cb9c8921768105b65c19e8143eaa92d1fecd4ee6a4a9a279362ba151139  net/netmon/netmon.go
-90255e7498bbba2d0e9220a2d939af1863babbd0eb6703a11ee631e21d31671e  wgengine/magicsock/magicsock.go
+bc398be002a4ab85bb7685158bb83b57bdcabd32fc24d756ec213a5870f8e36d  net/netmon/netmon.go
+1b044f9a719a52200bd556fe2796703455a2b892654f71b515746ed49495eb95  wgengine/magicsock/magicsock.go
