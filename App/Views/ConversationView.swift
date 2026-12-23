@@ -553,7 +553,9 @@ struct Banners: View {
                     model.pairSheet = PairRequest()
                 }
             } else if model.tailnet.backend_state == "NeedsLogin" || model.tailnet.backend_state == "NeedsMachineAuth" {
-                Banner(icon: "lock.shield", title: String(localized: "需要重新登录 Tailscale"), detail: nil, action: String(localized: "登录")) {
+                Banner(icon: "lock.shield", title: String(localized: "需要重新登录 Tailscale"),
+                       detail: model.tailnet.waitsForURL ? String(localized: "正在联系 Tailscale 的服务器…") : nil,
+                       action: model.tailnet.waitsForURL ? nil : String(localized: "登录")) {
                     TailnetLogin.shared.start(model.tailnet)
                 }
             } else if model.chat.connection == .offline {

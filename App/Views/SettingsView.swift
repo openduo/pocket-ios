@@ -144,13 +144,8 @@ struct SettingsView: View {
     }
 
     private var tailnetText: String {
-        let t = model.tailnet
-        switch t.backend_state {
-        case "Running": return String(localized: "已登录 · 节点 \(Tailnet.hostname)")
-        case "NeedsLogin", "NeedsMachineAuth": return String(localized: "需要登录")
-        case "Starting": return String(localized: "正在连接")
-        default: return t.backend_state
-        }
+        model.tailnet.backend_state == "Running"
+            ? String(localized: "已登录 · 节点 \(Tailnet.hostname)") : model.tailnet.stateText
     }
 
     private var passportText: String {
@@ -217,26 +212,67 @@ enum AmbientPolicy {
     static var continuesInBackground: Bool { UserDefaults.standard.object(forKey: backgroundKey) as? Bool ?? true }
 }
 
+extension TailnetStatus {
+    /// The node has not heard from Tailscale's control server yet. A node restored from another
+    /// phone's backup stays here for as long as the server cannot be reached.
+    var isConnecting: Bool { ["NotStarted", "NoState", "Starting"].contains(backend_state) }
+    /// Logged out, and the server has not sent the login URL yet.
+    var waitsForURL: Bool { backend_state == "NeedsLogin" && auth_url == nil }
+
+    var stateText: String {
+        switch backend_state {
+        case "Running": String(localized: "已登录")
+        case "NeedsLogin", "NeedsMachineAuth": String(localized: "需要登录")
+        case _ where isConnecting: String(localized: "正在连接")
+        default: backend_state
+        }
+    }
+}
+
 struct TailscaleDetail: View {
     @EnvironmentObject var model: AppModel
     @State private var confirm = false
+    @State private var loggingOut = false
+    /// What the last logout left for the user to know.
+    @State private var logoutNote: String?
+
+    private var needsLogin: Bool { model.tailnet.backend_state.hasPrefix("Needs") }
 
     var body: some View {
         List {
             Section {
-                LabeledContent(String(localized: "状态"), value: model.tailnet.backend_state)
+                LabeledContent(String(localized: "状态"), value: model.tailnet.stateText)
                 LabeledContent(String(localized: "节点"), value: Tailnet.hostname)
                 if let ip = model.tailnet.ips?.first { LabeledContent(String(localized: "地址"), value: ip) }
                 if let e = model.tailnet.error { Text(e).font(.footnote).foregroundStyle(Palette.attention) }
+                if model.tailnet.isConnecting || model.tailnet.waitsForURL {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(String(localized: "正在联系 Tailscale 的服务器。如果一直停在这里，检查网络，以及 iOS 设置里多多随身的「无线数据」权限。"))
+                            .font(.footnote).foregroundStyle(Palette.secondary)
+                        Button(String(localized: "打开设置")) {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
             }
             Section {
-                if model.tailnet.backend_state.hasPrefix("Needs") {
+                if loggingOut {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(String(localized: "正在退出…")).foregroundStyle(Palette.secondary)
+                    }
+                } else if needsLogin {
                     Button(String(localized: "登录 Tailscale")) { TailnetLogin.shared.start(model.tailnet) }
+                        .disabled(model.tailnet.waitsForURL)
                 } else {
                     Button(String(localized: "退出登录"), role: .destructive) { confirm = true }
                 }
             } footer: {
-                Text(String(localized: "多多随身作为节点 \(Tailnet.hostname) 出现在你的 tailnet 里。退出后需要重新登录才能连上多多。"))
+                VStack(alignment: .leading, spacing: 6) {
+                    if let logoutNote { Text(logoutNote).foregroundStyle(Palette.attention) }
+                    Text(String(localized: "多多随身作为节点 \(Tailnet.hostname) 出现在你的 tailnet 里。退出后需要重新登录才能连上多多。"))
+                }
             }
         }
         .scrollContentBackground(.hidden)
@@ -244,8 +280,24 @@ struct TailscaleDetail: View {
         .navigationTitle("Tailscale")
         .confirmationDialog(String(localized: "退出 Tailscale 登录？"), isPresented: $confirm, titleVisibility: .visible) {
             Button(String(localized: "退出登录"), role: .destructive) {
-                Task.detached { try? Tailnet.shared.logout() }
+                logOut()
             }
+        }
+    }
+
+    private func logOut() {
+        loggingOut = true
+        logoutNote = nil
+        Task {
+            do {
+                let told = try await Task.detached { try Tailnet.shared.logout() }.value
+                if !told {
+                    logoutNote = String(localized: "这台手机已退出，但没能通知 Tailscale。旧节点还在你的 Tailscale 后台里，可以在那里删除。")
+                }
+            } catch {
+                logoutNote = String(localized: "没能退出：\(error.localizedDescription)")
+            }
+            loggingOut = false
         }
     }
 }

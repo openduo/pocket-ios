@@ -109,7 +109,7 @@ launch, when the app starts looking for a Passport; Photos/Camera on first use.
 | Connecting | launch, foreground, settings change | Cached thread at once; nav subtitle 连接中…; no banner for the first 2 s (Q9) |
 | Connected | `/live` socket open and `/api/state` 200 | Nav subtitle 在线 |
 | Offline | socket cannot be restored, request fails | Attention banner "连不上多多 · 显示 HH:MM 缓存的记录" + 重试; nav subtitle 连不上 · 正在重试; sends are queued (Q5) (screens `offline`) |
-| Tailnet login needed | `backend_state == NeedsLogin` | Banner "需要重新登录 Tailscale" + 登录; nothing else changes |
+| Tailnet login needed | `backend_state == NeedsLogin` | Banner "需要重新登录 Tailscale" + 登录 once the login URL has arrived; nothing else changes |
 | 多多 cannot reply | `/api/state.daemon_ok == false` | Banner "多多暂时无法回复，消息会先记下"; sending still allowed |
 | Voice unavailable | `cerebellum_ok == false` or `cerebellum` frame `ok:false` | Mic and ambient button dimmed; tap explains "语音服务暂不可用"; typing still works |
 | Config issue | `/api/state.config_issues` non-empty | Diagnostics row in Settings only; not a user banner |
@@ -381,7 +381,7 @@ differs, each `POST /api/messages` (typed, phone or Passport voice note) carries
 name and area when there is one), and so does the `/live` upgrade while ambient mode is on
 (turning ambient on replaces an open connection to send it). A 202, or the upgrade succeeding,
 marks that place reported; any other outcome leaves it for the next request. 先体验 never sends it.
-Tailscale row: state, node name, IP, 退出登录 (confirm). Diagnostics: export logs (app log +
+Tailscale row: state, node name, IP, 退出登录 (confirm; works without the control server). Diagnostics: export logs (app log +
 tsnet log + Passport log as one share sheet), version.
 
 ### 4.10 Errors (copy)

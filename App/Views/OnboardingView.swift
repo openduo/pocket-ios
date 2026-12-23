@@ -45,7 +45,7 @@ struct OnboardingView: View {
                 .foregroundStyle(Palette.secondary)
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.cell))
-            if model.tailnet.backend_state == "Starting" || model.tailnet.backend_state == "NotStarted" {
+            if model.tailnet.isConnecting {
                 ProgressView(String(localized: "正在启动…")).font(.footnote)
             }
             Spacer()

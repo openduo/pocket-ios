@@ -4248,6 +4248,66 @@
           }
         }
       }
+    },
+    "已登录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logged in"
+          }
+        }
+      }
+    },
+    "正在联系 Tailscale 的服务器。如果一直停在这里，检查网络，以及 iOS 设置里多多随身的「无线数据」权限。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contacting Tailscale's server. If it stays here, check the network and, in iOS Settings, this app's Wireless Data (or Cellular Data) permission."
+          }
+        }
+      }
+    },
+    "正在退出…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logging out…"
+          }
+        }
+      }
+    },
+    "这台手机已退出，但没能通知 Tailscale。旧节点还在你的 Tailscale 后台里，可以在那里删除。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This phone is logged out, but Tailscale could not be told. The old node is still in your Tailscale admin console; you can remove it there."
+          }
+        }
+      }
+    },
+    "没能退出：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not log out: %@"
+          }
+        }
+      }
+    },
+    "正在联系 Tailscale 的服务器…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contacting Tailscale's server…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

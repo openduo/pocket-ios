@@ -267,20 +267,54 @@ func Status() string {
 	return mustJSON(out)
 }
 
-// Logout logs the node out of the tailnet. The next Status reports
-// NeedsLogin with a fresh auth URL.
-func Logout() error {
+// Logout logs the node out of the tailnet and starts a new login, so a later
+// Status reports NeedsLogin with a fresh auth URL. The identity on this phone
+// goes even when the control server cannot be reached; told is then false and
+// the old node stays in the tailnet until its owner removes it there.
+func Logout() (told bool, err error) {
 	s, err := server()
 	if err != nil {
-		return err
+		return false, err
 	}
+	return logout(s)
+}
+
+func logout(s *tsnet.Server) (told bool, err error) {
 	lc, err := s.LocalClient()
 	if err != nil {
-		return err
+		return false, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx := context.Background()
+	old, err := lc.GetPrefs(ctx)
+	if err != nil {
+		return false, err
+	}
+	profile, _, err := lc.ProfileStatus(ctx)
+	if err != nil {
+		return false, err
+	}
+	timed, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	return lc.Logout(ctx)
+	if err := lc.Logout(timed); err != nil {
+		// Tailscale keeps the profile when the server does not answer, and the
+		// next launch would load the same identity again.
+		logf("logout did not reach the control server: %v", err)
+		if err := lc.DeleteProfile(ctx, profile.ID); err != nil {
+			return false, err
+		}
+	} else {
+		told = true
+	}
+	// The empty profile left behind has default prefs and no login under way:
+	// give it what tsnet's own start gives a new node.
+	prefs := ipn.NewPrefs()
+	prefs.Hostname = old.Hostname
+	prefs.ControlURL = old.ControlURL
+	prefs.WantRunning = true
+	if err := lc.Start(ctx, ipn.Options{UpdatePrefs: prefs}); err != nil {
+		return told, err
+	}
+	return told, lc.StartLoginInteractive(ctx)
 }
 
 // Up blocks until the backend reports Running or the timeout elapses.

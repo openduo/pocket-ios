@@ -167,11 +167,15 @@ final class Tailnet: @unchecked Sendable {
 
     func closeIdle() { TsbridgeCloseIdle() }
 
-    /// Logs the node out (Settings › Tailscale › 退出登录).
-    func logout() throws {
+    /// Logs the node out (Settings › Tailscale › 退出登录) and starts a new login. False: Tailscale
+    /// could not be told, so the old node is gone from this phone but still in the tailnet.
+    func logout() throws -> Bool {
         var err: NSError?
-        TsbridgeLogout(&err)
+        var told: ObjCBool = false
+        TsbridgeLogout(&told, &err)
+        AppLog.shared.log("tsnet_logout", ["told": told.boolValue, "err": err?.localizedDescription ?? ""])
         if let err { throw err }
+        return told.boolValue
     }
 
     /// One blocking request over tsnet. Throws `TransportFailure` when no response arrived.
