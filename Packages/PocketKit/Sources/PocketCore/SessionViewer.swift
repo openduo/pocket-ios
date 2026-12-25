@@ -84,11 +84,11 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
     public enum Kind: String, Equatable, Sendable {
         /// A message that entered the session; `from` names the sending session.
         case message
-        /// The session's answer (Markdown).
+        /// The session's answer (Markdown), or with `to` a message it sent into a chat.
         case reply
         /// A tool step: `label` the tool name, `inputSummary` its input.
         case tool
-        /// A command receipt or a job start.
+        /// A command receipt, a job start (`label` `start`) or a stopped turn (`interrupted`).
         case system
         /// A notification delivered from elsewhere: `from` the sending session, `fromLabel` the
         /// sender as it named itself, or who wrote a forwarded message.
@@ -109,10 +109,21 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
     public var quote: String?
     /// What the channel added for the agent.
     public var note: String?
+    /// The line of a failed tool's error that says why.
+    public var error: String?
+    /// The chat a `reply` was sent into with the channel's send command; nil for an answer.
+    public var to: String?
+    /// The names of the files sent with it.
+    public var files: [String]
+    /// How long the turn this `reply` ends took, when its start is among the rows (`fold`).
+    public var took: TimeInterval?
 
     public init(id: String, at: String, kind: Kind, text: String? = nil, from: String? = nil, label: String? = nil,
                 inputSummary: String? = nil, failed: Bool = false, fromLabel: String? = nil,
-                quote: String? = nil, note: String? = nil) {
+                quote: String? = nil, note: String? = nil, error: String? = nil, to: String? = nil, files: [String] = []) {
+        self.error = error
+        self.to = to
+        self.files = files
         self.fromLabel = fromLabel
         self.quote = quote
         self.note = note
@@ -143,12 +154,50 @@ public struct SessionRow: Identifiable, Equatable, Sendable {
     static func decode(_ o: [String: Any]) -> SessionRow? {
         guard let id = o["id"] as? String, let at = o["at"] as? String,
               let kind = (o["kind"] as? String).flatMap(Kind.init(rawValue:)) else { return nil }
-        for k in ["text", "from", "label", "input_summary", "from_label", "quote", "note"] where o[k] != nil && !(o[k] is String) { return nil }
+        for k in ["text", "from", "label", "input_summary", "from_label", "quote", "note", "error", "to"] where o[k] != nil && !(o[k] is String) { return nil }
         if let f = o["failed"], !(f is Bool) { return nil }
+        if let f = o["files"], !(f is [String]) { return nil }
         return SessionRow(id: id, at: at, kind: kind, text: o["text"] as? String, from: o["from"] as? String,
                           label: o["label"] as? String, inputSummary: o["input_summary"] as? String,
                           failed: o["failed"] as? Bool ?? false, fromLabel: o["from_label"] as? String,
-                          quote: o["quote"] as? String, note: o["note"] as? String)
+                          quote: o["quote"] as? String, note: o["note"] as? String, error: o["error"] as? String,
+                          to: o["to"] as? String, files: o["files"] as? [String] ?? [])
+    }
+
+    /// What a tool step did, for the line a run of steps folds into.
+    public enum Work: Hashable, Sendable {
+        case command, read, edit, search, other
+    }
+
+    /// By the names the runtimes record, whatever their case.
+    public var work: Work {
+        switch (label ?? "").lowercased() {
+        case "bash", "run_terminal_command", "run_command": .command
+        case "read", "read_file": .read
+        case "edit", "multiedit", "write", "notebookedit", "search_replace", "edit_file", "write_file": .edit
+        case "grep", "glob", "find", "websearch", "web_search", "search_web": .search
+        default: .other
+        }
+    }
+
+    /// One of duoduo's own tools: it acts outside the turn, so its step is never folded away.
+    public var ownTool: String? {
+        guard kind == .tool, let label else { return nil }
+        let prefix = "mcp__aladuo__"
+        let name = label.hasPrefix(prefix) ? String(label.dropFirst(prefix.count)) : label
+        return ["Notify", "RemindDuoduo", "ManageJob", "QueueOutboundAttachment", "Skip"].contains(name) ? name : nil
+    }
+
+    /// The session ended its turn without an answer.
+    public var skips: Bool { ownTool == "Skip" && !failed }
+
+    /// Steps of each sort, in the order each first came.
+    public static func tally(_ steps: [SessionRow]) -> [(work: Work, count: Int)] {
+        var out: [(work: Work, count: Int)] = []
+        for s in steps {
+            if let i = out.firstIndex(where: { $0.work == s.work }) { out[i].count += 1 } else { out.append((s.work, 1)) }
+        }
+        return out
     }
 }
 
@@ -487,8 +536,10 @@ public struct SessionViewerState: Equatable, Sendable {
 }
 
 /// What the opened session's thread shows: rows as they are, except that consecutive tool rows
-/// fold into one steps item, as a room turn's steps fold above its answer, and a notification that
-/// says neither what nor from whom is left out (a finished job reports back without any text).
+/// fold into one steps item, as a room turn's steps fold above its answer (duoduo's own tools
+/// stand alone), and a notification that
+/// says neither what nor from whom is left out (a finished job reports back without any text), as
+/// is an answer without words or files. An answer carries how long its turn took.
 public enum SessionDisplayItem: Identifiable, Equatable, Sendable {
     case gap(id: String)
     case row(SessionRow)
@@ -506,12 +557,27 @@ public enum SessionDisplayItem: Identifiable, Equatable, Sendable {
     /// `open` is the session shown: its own name as the sender says nothing.
     public static func fold(_ items: [SessionThreadItem], open: String? = nil) -> [SessionDisplayItem] {
         var out: [SessionDisplayItem] = []
+        // The first rows may belong to a turn that began before them.
+        var turn = TurnStart.unknown
         for item in items {
+            if case .row(let r) = item { turn.next(r) } else { turn = .unknown }
             switch item {
             case .gap(let id):
                 out.append(.gap(id: id))
+            case .row(let r) where r.kind == .reply && r.files.isEmpty && r.text.map(isBlank) == true:
+                continue
+            case .row(let r) where r.to != nil:
+                // Sent together with the skip that ends the turn, which answers first.
+                if case .steps(_, let rows) = out.last, rows[0].skips {
+                    out.insert(.row(r), at: out.count - 1)
+                } else {
+                    out.append(.row(r))
+                }
+            case .row(var r) where r.kind == .reply:
+                r.took = turn.took
+                out.append(.row(r))
             case .row(let r) where r.kind == .tool:
-                if case .steps(let id, let rows) = out.last {
+                if case .steps(let id, let rows) = out.last, r.ownTool == nil, rows[0].ownTool == nil {
                     out[out.count - 1] = .steps(id: id, rows: rows + [r])
                 } else {
                     out.append(.steps(id: r.id, rows: [r]))
@@ -523,5 +589,38 @@ public enum SessionDisplayItem: Identifiable, Equatable, Sendable {
             }
         }
         return out
+    }
+
+    private static func isBlank(_ s: String) -> Bool { s.allSatisfy(\.isWhitespace) }
+
+    /// Where the turn being read began: at the first input after the last turn ended.
+    private enum TurnStart {
+        case unknown
+        case awaited
+        case at(Date)
+        case ended(TimeInterval?)
+
+        var took: TimeInterval? { if case .ended(let t) = self { t } else { nil } }
+
+        mutating func next(_ r: SessionRow) {
+            if case .ended = self { self = .awaited }
+            switch r.kind {
+            // A command is answered by a receipt, which ends no turn, so it starts none.
+            case .message where r.text?.hasPrefix("/") == true:
+                break
+            case .message, .notify:
+                if case .awaited = self, let d = r.date { self = .at(d) }
+            case .system where r.label == "start":
+                if let d = r.date { self = .at(d) }
+            case .system where r.label == "interrupted":
+                self = .awaited
+            case .tool where r.skips:
+                self = .awaited
+            case .reply where r.to == nil:
+                if case .at(let from) = self, let d = r.date { self = .ended(d.timeIntervalSince(from)) } else { self = .ended(nil) }
+            case .reply, .system, .tool:
+                break
+            }
+        }
     }
 }

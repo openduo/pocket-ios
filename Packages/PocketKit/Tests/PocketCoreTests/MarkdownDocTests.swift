@@ -12,6 +12,21 @@ final class MarkdownDocTests: XCTestCase {
         a.runs.compactMap(\.link)
     }
 
+    func testCardTagsOnlyStyleAChatCard() {
+        func first(_ md: String) -> String? {
+            guard case let .paragraph(p)? = MarkdownDoc.parse(md).first else { return nil }
+            return text(p)
+        }
+        XCTAssertEqual(first("up <font color='red'>**3%**</font> <text_tag color=\"blue\">new</text_tag><br>more"), "up 3% new\nmore")
+        XCTAssertEqual(first("<font color='red'>\n**all** of it\n</font>"), "all of it")
+        XCTAssertEqual(first("write `<font>` and <at id=x></at>"), "write <font> and <at id=x></at>")
+        XCTAssertEqual(first("<br>\nuse `<font>` here"), "use <font> here")
+        XCTAssertEqual(MarkdownDoc.parse("<font color='red'>\n```\n<br>\n```"), [.code(language: nil, text: "<br>")])
+        XCTAssertEqual(MarkdownDoc.parse("```\n<font>\n```"), [.code(language: nil, text: "<font>")])
+        guard case let .table(t)? = MarkdownDoc.parse("| a |\n|---|\n| x<br>y |").first else { return XCTFail() }
+        XCTAssertEqual(text(t.rows[0][0]), "x y")
+    }
+
     func testBlocks() {
         let md = """
         ## Title

@@ -301,6 +301,54 @@ final class SessionViewerTests: XCTestCase {
         XCTAssertEqual(rows.map(\.id), ["2", "3"])
     }
 
+    func testATurnSaysHowLongItTook() {
+        func r(_ id: String, _ kind: SessionRow.Kind, _ second: Int, text: String? = "x", label: String? = nil, to: String? = nil) -> SessionThreadItem {
+            .row(SessionRow(id: id, at: String(format: "2026-10-15T08:00:%02dZ", second), kind: kind, text: text, label: label, to: to))
+        }
+        func took(_ items: [SessionThreadItem]) -> [String: TimeInterval] {
+            var out: [String: TimeInterval] = [:]
+            for case .row(let r) in SessionDisplayItem.fold(items) where r.kind == .reply { out[r.id] = r.took ?? -1 }
+            return out
+        }
+        XCTAssertEqual(took([
+            r("m0", .message, 0), r("a0", .reply, 1),  // the first turn may have begun earlier
+            r("m1", .message, 2), r("m1b", .message, 4), r("s1", .reply, 5, to: "feishu"), r("a1", .reply, 8),
+            r("m2", .message, 10), r("k", .tool, 11, label: "mcp__aladuo__Skip"),
+            r("m3", .notify, 20), r("i", .system, 21, label: "interrupted"),
+            r("m4", .message, 30), r("a4", .reply, 33),
+            r("j", .system, 40, label: "start"), r("a5", .reply, 45),
+            r("c", .message, 46, text: "/model x"), r("cr", .system, 46, text: "/model ok"), r("m7", .message, 47), r("a7", .reply, 49),
+            .gap(id: "g"), r("m6", .message, 50), r("a6", .reply, 52),
+        ]), ["a0": -1, "s1": -1, "a1": 6, "a4": 3, "a5": 5, "a7": 2, "a6": -1], "-1: not known")
+    }
+
+    func testStepsThatActOutsideTheTurnStandAlone() {
+        func t(_ id: String, _ label: String) -> SessionThreadItem { .row(SessionRow(id: id, at: "t", kind: .tool, label: label)) }
+        func reply(_ id: String, text: String = "", to: String? = nil, files: [String] = []) -> SessionThreadItem {
+            .row(SessionRow(id: id, at: "t", kind: .reply, text: text, to: to, files: files))
+        }
+        XCTAssertEqual(SessionDisplayItem.fold([
+            t("1", "Bash"), t("2", "read"), t("3", "mcp__aladuo__Notify"), t("4", "Bash"), t("5", "Skip"),
+            reply("6", text: "hi", to: "feishu"), reply("7"), reply("8", to: "feishu", files: ["a.png"]),
+        ]).map(\.id), ["steps:1", "steps:3", "steps:4", "row:6", "row:8", "steps:5"],
+        "what was sent with a skip reads before it, and an empty answer is left out")
+    }
+
+    func testStepsAreCountedBySort() {
+        let rows = ["Bash", "Read", "run_command", "mcp__x__y", "Grep", "Write"].map { SessionRow(id: $0, at: "t", kind: .tool, label: $0) }
+        let tally = SessionRow.tally(rows)
+        XCTAssertEqual(tally.map(\.work), [.command, .read, .other, .search, .edit])
+        XCTAssertEqual(tally.map(\.count), [2, 1, 1, 1, 1])
+    }
+
+    func testSentRowsAndErrorsDecode() throws {
+        let e = try event(#"{"type":"session_rows","key":"k","rows":[{"id":"1","at":"t","kind":"reply","text":"","to":"feishu:team oc_1","files":["a.png"]},{"id":"2","at":"t","kind":"tool","label":"Bash","failed":true,"error":"exit 1: no"}]}"#)
+        guard case .rows(_, let rows, _, _) = e else { return XCTFail() }
+        XCTAssertEqual(rows[0].to, "feishu:team oc_1")
+        XCTAssertEqual(rows[0].files, ["a.png"])
+        XCTAssertEqual(rows[1].error, "exit 1: no")
+    }
+
     func testNotifyRowsAndSummaries() throws {
         let e = try event(#"{"type":"sessions","sessions":[{"key":"lark:a:b","name":"main","group":"chat","status":"idle","tools":[],"last_event_at":null,"notify":true},{"key":"job:x.1","name":"x","group":"job","status":"idle","tools":[],"last_event_at":null}]}"#)
         guard case .sessions(let list) = e else { return XCTFail("\(e)") }

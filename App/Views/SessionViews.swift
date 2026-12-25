@@ -238,8 +238,10 @@ struct SessionThreadView: View {
             .modifier(FollowsGrowth(following: atBottom) { proxy.scrollTo(Self.bottomID, anchor: .bottom) })
             .overlay(alignment: .bottomTrailing) {
                 JumpToEnd(shown: !atBottom) {
+                    // Not animated: rows that change on the way would leave the animation short of
+                    // the end, and the reader counted as scrolled away.
                     atBottom = true
-                    withAnimation { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+                    proxy.scrollTo(Self.bottomID, anchor: .bottom)
                 }
             }
             .modifier(HidesKeyboard())
@@ -326,7 +328,10 @@ private struct SessionItemView: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             case .reply:
-                ReplyBubble(text: r.text ?? "", at: r.date)
+                ReplyBubble(row: r)
+            case .notify where r.note != nil && r.fromLabel != nil:
+                // A forwarded chat message: a person's words, not a report.
+                MemberBubble(name: r.fromLabel ?? "", row: r)
             case .notify:
                 NotifyLine(id: item.id, row: r, from: r.fromLabel ?? source)
             case .tool:
@@ -558,19 +563,20 @@ private extension NotifyFailure {
     }
 }
 
-/// Consecutive tool steps folded into one line, 「⌘ N 步 · 最后一步」, like a room turn's steps;
-/// the chevron opens every step. A failed step shows in the line and in the list.
+/// Consecutive tool steps folded into one line that says what was done, 「运行 4 条命令，读 2 个文件
+/// · 1 个失败」; the chevron opens every step. The session saw a failure and went on, so the line
+/// only counts it; the list says why. A single step is its own line, with its error under it.
 private struct SessionSteps: View {
     let rows: [SessionRow]
     @State private var open = false
 
     var body: some View {
-        let failed = rows.contains(where: \.failed)
+        let single = rows.count == 1 ? rows[0] : nil
         VStack(alignment: .leading, spacing: 6) {
             Button { open.toggle() } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: failed ? "exclamationmark.triangle" : "command").font(.caption2)
-                    Text(rows.count == 1 ? rows[0].toolLine : String(localized: "\(rows.count) 步 · \(rows[rows.count - 1].toolLine)"))
+                    Image(systemName: single.map(icon) ?? "command").font(.caption2)
+                    Text(single.map(line) ?? summary)
                         .lineLimit(1).truncationMode(.tail)
                     if rows.count > 1 {
                         Image(systemName: "chevron.down")
@@ -579,18 +585,22 @@ private struct SessionSteps: View {
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(failed ? Palette.attention : Palette.tertiary)
+                .foregroundStyle(single?.failed == true ? Palette.attention : Palette.tertiary)
                 .frame(minHeight: 28)
                 .contentShape(Rectangle())
             }
             .buttonStyle(FoldLineStyle())
             .disabled(rows.count == 1)
+            if let e = single?.error { why(e) }
             if open {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(rows) { r in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(systemName: r.failed ? "exclamationmark.triangle" : "command").font(.caption2)
-                            Text(r.toolLine)
+                            Image(systemName: icon(r)).font(.caption2)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(line(r))
+                                if let e = r.error { why(e) }
+                            }
                         }
                         .font(.caption)
                         .foregroundStyle(r.failed ? Palette.attention : Palette.secondary)
@@ -606,17 +616,59 @@ private struct SessionSteps: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
+
+    private func why(_ error: String) -> some View {
+        Text(error).font(.caption).foregroundStyle(Palette.secondary).lineLimit(2)
+    }
+
+    private func icon(_ r: SessionRow) -> String {
+        if r.failed { return "exclamationmark.triangle" }
+        return switch r.ownTool {
+        case "Notify": "bell"
+        case "RemindDuoduo": "alarm"
+        case "ManageJob": "calendar"
+        case "QueueOutboundAttachment": "paperclip"
+        case "Skip": "moon.zzz"
+        default: "command"
+        }
+    }
+
+    private func line(_ r: SessionRow) -> String {
+        guard r.skips else { return r.toolLine }
+        return [String(localized: "没有回复"), r.inputSummary].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var summary: String {
+        let parts = SessionRow.tally(rows).map { work, n in
+            switch work {
+            case .command: String(localized: "运行 \(n) 条命令")
+            case .read: String(localized: "读 \(n) 个文件")
+            case .edit: String(localized: "改 \(n) 个文件")
+            case .search: String(localized: "搜索 \(n) 次")
+            case .other: String(localized: "其他 \(n) 步")
+            }
+        }
+        let failed = rows.count(where: \.failed)
+        return parts.joined(separator: String(localized: "，")) + (failed > 0 ? " · " + String(localized: "\(failed) 个失败") : "")
+    }
 }
 
 /// A session's answer: Markdown like 多多's room answers, without the room's reply and read-aloud
-/// actions (the viewer is read-only).
+/// actions (the viewer is read-only). A message it sent into a chat says which one above it.
 private struct ReplyBubble: View {
-    var text: String
-    var at: Date?
+    let row: SessionRow
     @State private var sharing: SharedText?
 
     var body: some View {
+        let text = row.text ?? ""
         VStack(alignment: .leading, spacing: 4) {
+            if let to = row.to {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.turn.up.right").font(.caption2).accessibilityHidden(true)
+                    Text(to.isEmpty ? String(localized: "发到群聊") : String(localized: "发到 \(to)")).lineLimit(1)
+                }
+                .font(.caption).foregroundStyle(Palette.secondary).padding(.horizontal, 6)
+            }
             if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 MarkdownView(text)
                     .padding(.horizontal, 14)
@@ -628,9 +680,22 @@ private struct ReplyBubble: View {
                     }
                     .sheet(item: $sharing) { ShareTextSheet(shared: $0) }
             }
-            if let at { Text(hm(at)).font(.caption2).foregroundStyle(Palette.secondary).padding(.horizontal, 6) }
+            ForEach(Array(row.files.enumerated()), id: \.offset) { _, name in
+                Label(name, systemImage: "paperclip").font(.footnote).foregroundStyle(Palette.secondary)
+                    .lineLimit(1).truncationMode(.middle).padding(.horizontal, 6)
+            }
+            if let at = row.date {
+                Text([hm(at), took].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption2).foregroundStyle(Palette.secondary).padding(.horizontal, 6)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.trailing, 56)
+    }
+
+    /// How long the turn took; an answer within the second says nothing.
+    private var took: String? {
+        guard let t = row.took, t >= 1 else { return nil }
+        return String(localized: "用时 \(Duration.seconds(Int(t)).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow)))")
     }
 }

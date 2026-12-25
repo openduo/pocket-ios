@@ -518,6 +518,15 @@ enum Demo {
 
             Please read the third one first and tell me today whether to ask them again.
             """)],
+            ["id": "r9", "at": at(0, 9, 17), "kind": "message", "from_label": "ou_0a..899", "text": L("合同扫描件发到群里吧", "Please post the contract scan to the group")],
+            ["id": "r10", "at": at(0, 9, 17), "kind": "tool", "label": "Bash", "input_summary": "ls shared", "failed": true, "error": "exit 1: ls: shared: No such file or directory"],
+            ["id": "r11", "at": at(0, 9, 17), "kind": "tool", "label": "Bash", "input_summary": "ls ~/shared"],
+            ["id": "r12", "at": at(0, 9, 18), "kind": "tool", "label": "Read", "input_summary": "shared/contracts/venue.pdf"],
+            ["id": "r13", "at": at(0, 9, 19), "kind": "reply", "to": "feishu:team oc_1a2b3c4d", "text": L("合同扫描件在这里。", "Here is the scan."), "files": ["venue.pdf"]],
+            ["id": "r14", "at": at(0, 9, 19), "kind": "tool", "label": "Skip", "input_summary": L("已在群里回复", "answered in the group")],
+            ["id": "r15", "at": at(0, 9, 20), "kind": "message", "from_label": L("小林", "Lin"), "text": L("金额对吗？", "Is the amount right?")],
+            ["id": "r16", "at": at(0, 9, 21), "kind": "tool", "label": "Bash", "input_summary": "pdftotext venue.pdf", "failed": true, "error": "exit 127: pdftotext: command not found"],
+            ["id": "r17", "at": at(0, 9, 24), "kind": "reply", "text": L("<font color='green'>**一致**</font>，都是 12 万。", "<font color='green'>**Yes**</font>, both say 120,000.")],
         ]
         viewer.frame(["type": "session_rows", "key": key, "rows": rows, "initial": true])
     }

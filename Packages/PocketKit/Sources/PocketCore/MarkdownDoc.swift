@@ -11,7 +11,9 @@ import Markdown
 ///   address is not allowed), labelled with its alt text.
 /// - Links keep only `http`, `https`, `mailto` and `tel` targets; any other target renders as its
 ///   text without a link.
-/// - HTML is not interpreted: it renders as its literal source.
+/// - HTML is not interpreted: it renders as its literal source. The exceptions are the tags DuoDuo
+///   writes for chat cards (`<font>`, `<text_tag>`): they only style the words, so they are left
+///   out, and `<br>` breaks the line (in a table it is a space).
 /// - Bare web addresses and phone numbers in text become links, as in plain messages.
 public enum MarkdownDoc {
     public indirect enum Block: Equatable, Sendable {
@@ -42,7 +44,35 @@ public enum MarkdownDoc {
 
     public static func parse(_ text: String) -> [Block] {
         let doc = Document(parsing: text)
-        return doc.children.compactMap(block)
+        return doc.children.flatMap { m -> [Block] in
+            // A tag on a line of its own makes what follows an HTML block; without that tag it is
+            // Markdown again, code included.
+            if let h = m as? HTMLBlock,
+               let end = (h.rawHTML.prefixMatch(of: cardTag) ?? h.rawHTML.prefixMatch(of: lineBreak))?.range.upperBound {
+                return parse(String(h.rawHTML[end...]))
+            }
+            return block(m).map { [$0] } ?? []
+        }
+    }
+
+    private static let cardTag = #/</?(?:font|text_tag)(?:\s[^<>]*)?>/#.ignoresCase()
+    private static let lineBreak = #/<br\s*/?>/#.ignoresCase()
+
+    /// Text without the card tags in it; code keeps them.
+    private static func withoutCardTags(_ a: AttributedString, br: String) -> AttributedString {
+        var out = a
+        for (tag, with) in [(cardTag, ""), (lineBreak, br)] {
+            let s = String(out.characters)
+            for m in s.ranges(of: tag).reversed() {
+                guard let lo = AttributedString.Index(m.lowerBound, within: out),
+                      let hi = AttributedString.Index(m.upperBound, within: out),
+                      !out[lo..<hi].runs.contains(where: { $0.inlinePresentationIntent?.contains(.code) == true }) else { continue }
+                out.replaceSubrange(lo..<hi, with: AttributedString(with))
+            }
+        }
+        // A tag that closed on its own line leaves the line empty.
+        while out != a, out.characters.last?.isNewline == true { out.characters.removeLast() }
+        return out
     }
 
     /// The text without Markdown syntax, one line per block (table rows joined with " · "), for
@@ -130,8 +160,8 @@ public enum MarkdownDoc {
             default: .leading
             }
         }
-        let header: [AttributedString] = t.head.cells.map { inlines($0) }
-        let rows: [[AttributedString]] = t.body.rows.map { row in row.cells.map { inlines($0) } }
+        let header: [AttributedString] = t.head.cells.map { inlines($0, br: " ") }
+        let rows: [[AttributedString]] = t.body.rows.map { row in row.cells.map { inlines($0, br: " ") } }
         let width = max(header.count, rows.map(\.count).max() ?? 0)
         func pad(_ cells: [AttributedString]) -> [AttributedString] {
             cells + Array(repeating: AttributedString(), count: max(0, width - cells.count))
@@ -146,12 +176,12 @@ public enum MarkdownDoc {
 
     // MARK: Inlines
 
-    private static func inlines(_ container: Markup) -> AttributedString {
+    private static func inlines(_ container: Markup, br: String = "\n") -> AttributedString {
         var out = AttributedString()
         for child in container.children {
             out += inline(child, intent: [])
         }
-        return out
+        return withoutCardTags(out, br: br)
     }
 
     private static func inline(_ m: Markup, intent: InlinePresentationIntent) -> AttributedString {
