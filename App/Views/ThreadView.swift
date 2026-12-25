@@ -12,30 +12,41 @@ struct ThreadView: View {
     /// scroll offset never goes negative: with a negative offset (short thread under a bottom
     /// anchor) a scroll to the end row moved the rows a second screen down, off screen.
     @State private var viewport: CGFloat = 0
+    /// Height of the rows laid out.
+    @State private var drawnHeight: CGFloat = 0
     @State private var tail = ThreadTail()
     private static let bottomID = "thread-bottom"
 
     var body: some View {
         let rows = model.chat.rows
-        let start = tail.start(in: rows)
+        let drawn = rows[tail.start(in: rows)...]
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 6) {
+                // Not lazy: with estimated heights a scroll to the end landed past the rows and the
+                // whole thread was blank. `drawn` is bounded, and every row has its real height.
+                VStack(spacing: 6) {
                     // The try-it room has no earlier days on the server, only in its cache.
-                    if !model.trying || model.chat.hasEarlierCached { OlderHeader() }
-                    ForEach(rows[..<start]) { row in
-                        RowView(row: row).id(row.id)
-                    }
-                    // One item of the lazy stack, so the newest rows always have their real
-                    // heights: with estimated ones a new width left the thread blank.
-                    VStack(spacing: 6) {
-                        ForEach(rows[start...]) { row in
-                            RowView(row: row).id(row.id)
+                    if drawn.count < rows.count || !model.trying || model.chat.hasEarlierCached {
+                        OlderHeader(first: drawn.first?.id) {
+                            // Rows this phone has come before a day it must ask for.
+                            guard drawn.count < rows.count else { return ConversationStore.shared.loadOlder() }
+                            // At the top of more than a screen the reader left the end, also when a
+                            // tap on the status bar took them there, which is no scroll phase.
+                            if drawnHeight > viewport { atBottom = false }
+                            tail.earlier(rows)
                         }
                     }
-                    Color.clear.frame(height: 1).id(Self.bottomID)
-                        .modifier(EndMarker(atBottom: $atBottom))
+                    ForEach(drawn) { row in
+                        RowView(row: row).id(row.id)
+                    }
+                    // Lazy for the marker alone: before iOS 18 it says where the reader is by
+                    // appearing and disappearing.
+                    LazyVStack(spacing: 0) {
+                        Color.clear.frame(height: 1).modifier(EndMarker(atBottom: $atBottom))
+                    }
+                    .id(Self.bottomID)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { drawnHeight = $0 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .frame(minHeight: viewport, alignment: .bottom)
@@ -45,16 +56,21 @@ struct ThreadView: View {
             .modifier(FollowsGrowth(following: atBottom) { proxy.scrollTo(Self.bottomID, anchor: .bottom) })
             .overlay(alignment: .bottomTrailing) {
                 JumpToEnd(shown: !atBottom) {
+                    // Not animated: rows that change on the way would leave the animation short of
+                    // the end, and the reader counted as scrolled away.
                     atBottom = true
-                    withAnimation { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+                    proxy.scrollTo(Self.bottomID, anchor: .bottom)
                 }
             }
             .environment(\.replyTarget, model)
             .modifier(HidesKeyboard())
-            // The bottom anchor alone is not enough: when a row changes height, the lazy stack
-            // re-estimates rows it has not built and its kept offset can point past them, leaving
-            // the thread blank. While the reader is at the end, every change scrolls to the end
-            // row after layout, which builds the rows there.
+            // The rows before the reader's place grew: the row that was first stays at the top.
+            .onChange(of: drawn.first?.id) { first, _ in
+                guard !atBottom, let first else { return }
+                proxy.scrollTo(first, anchor: .top)
+            }
+            // The bottom anchor alone is not enough when a row changes height. While the reader is
+            // at the end, every change scrolls to the end row after layout.
             .onChange(of: rows, initial: true) { _, rows in
                 tail.keep(rows, atEnd: atBottom)
                 guard atBottom else { return }
@@ -64,9 +80,8 @@ struct ThreadView: View {
             // call view: while it covered the thread, the end row counted as scrolled away.
             .onChange(of: model.sentCount) { _, _ in follow(proxy) }
             .onChange(of: model.ambientExpanded) { _, open in if !open { follow(proxy) } }
-            // Same failure when the viewport changes: its height (the ambient bar or a banner comes
-            // or goes, the composer grows) or its width (the list beside it, the fold). The kept
-            // offset can point below the last row.
+            // The same when the viewport changes: its height (the ambient bar or a banner comes
+            // or goes, the composer grows) or its width (the list beside it, the fold).
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                 viewport = size.height
                 guard atBottom else { return }
@@ -101,9 +116,14 @@ extension EnvironmentValues {
     }
 }
 
-/// Top of the thread: walks the room log backwards one day at a time (design §8).
+/// Top of the thread: while it is on screen it asks for earlier rows, first the ones this phone
+/// holds, then the room log backwards one day at a time (design §8).
 struct OlderHeader: View {
     @EnvironmentObject var model: AppModel
+    /// The first row drawn. Once it changed, a header still on screen asks again.
+    var first: String?
+    var earlier: () -> Void
+    @State private var visible = false
 
     var body: some View {
         Group {
@@ -118,14 +138,32 @@ struct OlderHeader: View {
                 .foregroundStyle(Palette.tertiary)
                 .padding(8)
             case .idle:
-                if model.chat.hasEarlierCached || (model.chat.connection == .online && model.chat.hasHistory) {
-                    // A new view each time a day is prepended: a top still on screen asks again.
-                    Color.clear.frame(height: 1).id(model.chat.rows.first?.id)
-                        .onAppear { ConversationStore.shared.loadOlder() }
-                }
+                Color.clear.frame(height: 1)
             }
         }
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: Bool.self) { g in
+            guard let shown = g.bounds(of: .scrollView) else { return false }
+            return shown.intersects(CGRect(origin: .zero, size: g.size))
+        } action: { visible = $0 }
+        .onChange(of: Ask(visible: visible, first: first, oldest: model.chat.rows.first?.id, idle: model.chat.older == .idle, more: more)) { _, ask in
+            if ask.visible, ask.idle, ask.more { earlier() }
+        }
+    }
+}
+
+extension OlderHeader {
+    private struct Ask: Equatable {
+        var visible: Bool
+        var first: String?
+        var oldest: String?
+        var idle: Bool
+        var more: Bool
+    }
+
+    private var more: Bool {
+        first != model.chat.rows.first?.id || model.chat.hasEarlierCached
+            || (model.chat.connection == .online && model.chat.hasHistory)
     }
 }
 

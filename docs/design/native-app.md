@@ -181,8 +181,9 @@ message delivered ──▶ working bubble "收到了"        (turn received, me
   The live bubble and its log row share one row id (`ans:<message_ids>`), so the row is updated in
   place when the log row lands.
 - Scrolling: while the end of the thread is on screen, every change scrolls to the end after
-  layout. The bottom anchor alone could leave the lazy stack showing a blank stretch after a long
-  row was replaced.
+  layout. The thread is not a lazy stack: with estimated heights that scroll landed past the rows
+  and the whole thread was blank. It lays out its newest rows (`ThreadTail`) and adds the earlier
+  ones when the reader reaches the top, first those on the phone, then the room log day by day.
 - End without answer: `turn idle` naming the bubble's messages ends it. After a reconnect,
   `ready.turn` restores the open turn's bubble or clears one whose turn ended meanwhile.
 
